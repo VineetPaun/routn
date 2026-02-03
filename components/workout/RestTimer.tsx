@@ -1,24 +1,21 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
-  withRepeat,
   withSequence,
-  cancelAnimation,
-  Easing,
   useReducedMotion,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fontSize, spacing, borderRadius, animation } from '@/constants/theme';
+import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { useRestTimer, useUIStore, useSettingsStore } from '@/store';
 
 export function RestTimer() {
   const { isRunning, endTime, duration } = useRestTimer();
   const { stopRestTimer } = useUIStore();
-  const { vibrateOnTimerEnd, restTimerDuration } = useSettingsStore();
+  const { vibrateOnTimerEnd } = useSettingsStore();
   const [timeLeft, setTimeLeft] = useState(0);
   const pulseScale = useSharedValue(1);
   const progress = useSharedValue(0);
@@ -52,7 +49,7 @@ export function RestTimer() {
     const interval = setInterval(updateTimer, 100);
 
     return () => clearInterval(interval);
-  }, [isRunning, endTime, duration, vibrateOnTimerEnd, stopRestTimer]);
+  }, [isRunning, endTime, duration, vibrateOnTimerEnd, stopRestTimer, progress, reduceMotion]);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -62,7 +59,7 @@ export function RestTimer() {
         withTiming(1, { duration: 100 })
       );
     }
-  }, [timeLeft, isRunning, reduceMotion]);
+  }, [timeLeft, isRunning, reduceMotion, pulseScale]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pulseScale.value }],

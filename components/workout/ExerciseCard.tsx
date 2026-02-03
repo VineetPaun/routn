@@ -4,8 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { SetRow } from './SetRow';
 import { Card, Button } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius, gymMode } from '@/constants/theme';
-import type { ActiveWorkoutExercise, SetData } from '@/types';
-import { MUSCLE_GROUP_LABELS, type MuscleGroup } from '@/types';
+import type { ActiveWorkoutExercise, SetData, MuscleGroup } from '@/types';
+import { MUSCLE_GROUP_LABELS } from '@/types';
 import { useSettingsStore } from '@/store';
 import { formatWeight, convertWeight } from '@/utils';
 

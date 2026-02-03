@@ -43,7 +43,7 @@ export function AchievementToast({ visible, title, subtitle }: AchievementToastP
       scale.value = withTiming(0.98, { duration: animation.fast, easing: Easing.in(Easing.ease) });
       translateY.value = withTiming(6, { duration: animation.fast, easing: Easing.in(Easing.ease) });
     }
-  }, [visible, reduceMotion]);
+  }, [visible, reduceMotion, opacity, scale, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,

@@ -44,10 +44,6 @@ export default function ExercisePickerScreen() {
     }, [loadExercises])
   );
 
-  useEffect(() => {
-    filterExercises();
-  }, [exercises, searchQuery, selectedMuscle]);
-
   const filterExercises = useCallback(() => {
     let filtered = [...exercises];
 
@@ -73,6 +69,10 @@ export default function ExercisePickerScreen() {
 
     setFilteredExercises(filtered);
   }, [exercises, searchQuery, selectedMuscle]);
+
+  useEffect(() => {
+    filterExercises();
+  }, [filterExercises]);
 
   const handleSelectExercise = async (exercise: Exercise) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -241,7 +241,7 @@ export default function ExercisePickerScreen() {
             </Text>
             {!isLoading && searchQuery && (
               <Pressable style={styles.createButton} onPress={handleCreateExercise}>
-                <Text style={styles.createButtonText}>Create "{searchQuery}"</Text>
+                <Text style={styles.createButtonText}>{`Create "${searchQuery}"`}</Text>
               </Pressable>
             )}
           </View>

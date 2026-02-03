@@ -35,12 +35,8 @@ export default function ExercisesScreen() {
   useFocusEffect(
     useCallback(() => {
       loadExercises();
-    }, [])
+    }, [loadExercises])
   );
-
-  useEffect(() => {
-    filterExercises();
-  }, [exercises, searchQuery, selectedMuscle]);
 
   const filterExercises = useCallback(() => {
     let filtered = [...exercises];
@@ -64,6 +60,10 @@ export default function ExercisesScreen() {
 
     setFilteredExercises(filtered);
   }, [exercises, searchQuery, selectedMuscle]);
+
+  useEffect(() => {
+    filterExercises();
+  }, [filterExercises]);
 
   const handleToggleFavorite = async (exerciseId: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

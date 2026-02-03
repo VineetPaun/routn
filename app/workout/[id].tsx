@@ -17,7 +17,7 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Button, EmptyState, TagChip } from '@/components/ui';
 import { ExerciseCard, RestTimer, WorkoutHeader } from '@/components/workout';
-import { colors, fontSize, spacing } from '@/constants/theme';
+import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import {
   useWorkoutStore,
   useActiveWorkout,
@@ -35,7 +35,6 @@ export default function ActiveWorkoutScreen() {
   const recentPRs = useRecentPRs();
   const {
     resumeWorkout,
-    addExercise,
     removeExercise,
     addSet,
     updateSet,
@@ -59,7 +58,7 @@ export default function ActiveWorkoutScreen() {
     if (id && (!activeWorkout || activeWorkout.id !== id)) {
       resumeWorkout(id);
     }
-  }, [id]);
+  }, [id, activeWorkout, resumeWorkout]);
 
   useEffect(() => {
     if (gymModeEnabled) {
@@ -82,14 +81,14 @@ export default function ActiveWorkoutScreen() {
     const interval = setInterval(updateDuration, 1000);
 
     return () => clearInterval(interval);
-  }, [activeWorkout?.startedAt]);
+  }, [activeWorkout]);
 
   useEffect(() => {
     if (activeWorkout) {
       setNotes(activeWorkout.notes ?? '');
       setTags(activeWorkout.tags as WorkoutTag[]);
     }
-  }, [activeWorkout?.id]);
+  }, [activeWorkout]);
 
   const calculateTotalVolume = useCallback(() => {
     if (!activeWorkout) return 0;
@@ -177,7 +176,7 @@ export default function ActiveWorkoutScreen() {
       ? tags.filter((t) => t !== tag)
       : [...tags, tag];
     setTags(nextTags);
-    updateWorkoutTags(nextTags);
+    void updateWorkoutTags(nextTags);
   };
 
   const handleFinishWorkout = () => {
@@ -372,7 +371,7 @@ export default function ActiveWorkoutScreen() {
               multiline
               numberOfLines={3}
               textAlignVertical="top"
-              onBlur={() => updateWorkoutNotes(notes.trim() ? notes.trim() : null)}
+              onBlur={() => void updateWorkoutNotes(notes.trim() ? notes.trim() : null)}
             />
           </View>
         </ScrollView>

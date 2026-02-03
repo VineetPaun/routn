@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -6,7 +6,6 @@ import Animated, {
   withTiming,
   withSequence,
   withDelay,
-  withSpring,
   runOnJS,
   Easing,
   useReducedMotion,
@@ -39,15 +38,15 @@ export function PRAnimation({ visible, prType, value, onComplete }: PRAnimationP
   const starScale = useSharedValue(0);
   const reduceMotion = useReducedMotion();
 
-  const triggerHaptic = () => {
+  const triggerHaptic = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  };
+  }, []);
 
-  const handleComplete = () => {
+  const handleComplete = useCallback(() => {
     if (onComplete) {
       onComplete();
     }
-  };
+  }, [onComplete]);
 
   useEffect(() => {
     if (visible) {
@@ -108,7 +107,17 @@ export function PRAnimation({ visible, prType, value, onComplete }: PRAnimationP
       iconRotate.value = 0;
       starScale.value = 0;
     }
-  }, [visible]);
+  }, [
+    visible,
+    reduceMotion,
+    scale,
+    opacity,
+    translateY,
+    iconRotate,
+    starScale,
+    triggerHaptic,
+    handleComplete,
+  ]);
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,

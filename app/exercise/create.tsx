@@ -13,7 +13,7 @@ import {
 import { useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import * as db from '@/db';
 import type { MuscleGroup, ExerciseCategory, Equipment } from '@/types';
@@ -64,7 +64,7 @@ export default function CreateExerciseScreen() {
 
     setIsSaving(true);
     try {
-      const newExercise = await db.createExercise({
+      await db.createExercise({
         name: name.trim(),
         muscleGroup,
         secondaryMuscles,

@@ -13,7 +13,7 @@ export default function WorkoutScreen() {
   const router = useRouter();
   const isWorkoutActive = useIsWorkoutActive();
   const activeWorkout = useActiveWorkout();
-  const { startWorkout, resumeWorkout } = useWorkoutStore();
+  const { startWorkout } = useWorkoutStore();
   const [recentWorkouts, setRecentWorkouts] = React.useState<WorkoutSummary[]>([]);
   const [routines, setRoutines] = React.useState<RoutineSummary[]>([]);
 

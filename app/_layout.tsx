@@ -13,9 +13,25 @@ export default function RootLayout() {
   const [isDbReady, setIsDbReady] = useState(false);
   const loadActiveWorkout = useWorkoutStore((state) => state.loadActiveWorkout);
   const achievement = useAchievement();
+  const isWeb = Platform.OS === 'web';
+
+  useEffect(() => {
+    async function init() {
+      if (isWeb) return;
+      try {
+        await initializeDatabase();
+        await loadActiveWorkout();
+        setIsDbReady(true);
+      } catch (error) {
+        console.error('Failed to initialize database:', error);
+        setIsDbReady(true); // Still show app even if DB fails
+      }
+    }
+    init();
+  }, [isWeb, loadActiveWorkout]);
 
   // Check if running on web - SQLite doesn't work on web
-  if (Platform.OS === 'web') {
+  if (isWeb) {
     return (
       <View style={styles.webError}>
         <Text style={styles.webErrorTitle}>ROUTN</Text>
@@ -30,20 +46,6 @@ export default function RootLayout() {
       </View>
     );
   }
-
-  useEffect(() => {
-    async function init() {
-      try {
-        await initializeDatabase();
-        await loadActiveWorkout();
-        setIsDbReady(true);
-      } catch (error) {
-        console.error('Failed to initialize database:', error);
-        setIsDbReady(true); // Still show app even if DB fails
-      }
-    }
-    init();
-  }, []);
 
   if (!isDbReady) {
     return (

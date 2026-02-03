@@ -62,7 +62,7 @@ export function SetRow({
         );
       }
     }
-  }, [showPRBadge, reduceMotion]);
+  }, [showPRBadge, reduceMotion, prScale]);
 
   useEffect(() => {
     setWeight(formatWeightInput(set.weight, units));

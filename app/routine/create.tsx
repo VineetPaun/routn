@@ -7,10 +7,10 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Pressable,
 } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
@@ -95,7 +95,7 @@ export default function CreateRoutineScreen() {
           <View style={styles.infoBox}>
             <Ionicons name="information-circle-outline" size={20} color={colors.text.secondary} />
             <Text style={styles.infoText}>
-              After creating, you'll be able to add exercises to your routine.
+              After creating, you will be able to add exercises to your routine.
             </Text>
           </View>
 

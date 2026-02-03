@@ -6,13 +6,12 @@ import {
   ScrollView,
   Pressable,
   ActivityIndicator,
-  useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
-import { VictoryChart, VictoryLine, VictoryScatter, VictoryAxis } from 'victory-native';
+import { CartesianChart, Line, Scatter } from 'victory-native';
 import { Card, Badge, Button } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { useSettingsStore } from '@/store';
@@ -27,7 +26,6 @@ export default function ExerciseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const units = useSettingsStore((state) => state.units);
-  const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
 
   const [exercise, setExercise] = useState<Exercise | null>(null);
@@ -98,15 +96,32 @@ export default function ExerciseDetailScreen() {
     return formatDate(timestamp);
   };
 
-  const chartWidth = width - spacing.md * 2;
-  const chartData = progressData.slice(-30).map((point) => {
-    const value =
-      units === 'lbs' ? Math.round(convertWeight(point.value, 'kg', 'lbs') * 10) / 10 : point.value;
-    return {
-      x: new Date(point.date),
-      y: Math.round(value * 10) / 10,
-    };
-  });
+  const chartData = progressData
+    .slice(-30)
+    .map((point) => {
+      const value =
+        units === 'lbs'
+          ? Math.round(convertWeight(point.value, 'kg', 'lbs') * 10) / 10
+          : point.value;
+      return {
+        date: point.date,
+        value: Math.round(value * 10) / 10,
+      };
+    })
+    .sort((a, b) => a.date - b.date);
+
+  const formatChartDate = (value: number | string) => {
+    const numeric = typeof value === 'string' ? Number(value) : value;
+    if (Number.isNaN(numeric)) return '';
+    const date = new Date(numeric);
+    return `${date.getMonth() + 1}/${date.getDate()}`;
+  };
+
+  const formatChartValue = (value: number) => {
+    if (Number.isNaN(value)) return '';
+    const rounded = Math.round(value * 10) / 10;
+    return Number.isInteger(rounded) ? `${rounded}` : `${rounded}`;
+  };
 
   if (loading) {
     return (
@@ -222,49 +237,29 @@ export default function ExerciseDetailScreen() {
               ))}
             </View>
             <Card style={styles.chartContainer}>
-              <VictoryChart
-                width={chartWidth}
-                height={180}
-                padding={{ top: 20, bottom: 40, left: 50, right: 20 }}
-                domainPadding={{ y: 10 }}
-                scale={{ x: 'time' }}
-              >
-                <VictoryAxis
-                  tickCount={4}
-                  tickFormat={(t) =>
-                    t instanceof Date
-                      ? `${t.getMonth() + 1}/${t.getDate()}`
-                      : ''
-                  }
-                  style={{
-                    axis: { stroke: colors.border.subtle },
-                    grid: { stroke: 'transparent' },
-                    ticks: { stroke: colors.border.subtle },
-                    tickLabels: { fill: colors.text.muted, fontSize: 10 },
-                  }}
-                />
-                <VictoryAxis
-                  dependentAxis
-                  tickCount={4}
-                  style={{
-                    axis: { stroke: colors.border.subtle },
-                    grid: { stroke: colors.border.subtle, opacity: 0.4 },
-                    tickLabels: { fill: colors.text.muted, fontSize: 10 },
-                  }}
-                />
-                <VictoryLine
+              <View style={styles.chart}>
+                <CartesianChart
                   data={chartData}
-                  style={{
-                    data: { stroke: colors.accent.blue, strokeWidth: 2 },
+                  xKey="date"
+                  yKeys={['value']}
+                  padding={{ left: 36, right: 16, top: 16, bottom: 28 }}
+                  axisOptions={{
+                    tickCount: { x: 4, y: 4 },
+                    lineColor: { grid: colors.border.subtle, frame: colors.border.subtle },
+                    lineWidth: { grid: 1, frame: 1 },
+                    labelColor: { x: colors.text.muted, y: colors.text.muted },
+                    formatXLabel: formatChartDate,
+                    formatYLabel: formatChartValue,
                   }}
-                  interpolation="monotoneX"
-                />
-                <VictoryScatter
-                  data={chartData}
-                  size={3}
-                  style={{ data: { fill: colors.accent.blue } }}
-                />
-              </VictoryChart>
+                >
+                  {({ points }) => (
+                    <>
+                      <Line points={points.value} color={colors.accent.blue} strokeWidth={2} />
+                      <Scatter points={points.value} radius={3} color={colors.accent.blue} />
+                    </>
+                  )}
+                </CartesianChart>
+              </View>
             </Card>
           </Animated.View>
         )}
@@ -489,6 +484,10 @@ const styles = StyleSheet.create({
   },
   chartContainer: {
     padding: spacing.lg,
+  },
+  chart: {
+    height: 180,
+    width: '100%',
   },
   emptyHistory: {
     alignItems: 'center',

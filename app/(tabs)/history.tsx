@@ -8,7 +8,7 @@ import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { useSettingsStore } from '@/store';
 import { MUSCLE_GROUP_LABELS } from '@/constants/muscles';
 import * as db from '@/db';
-import type { WorkoutSummary, WeeklyVolume, StreakData, MuscleGroupVolume } from '@/types';
+import type { WorkoutSummary, WeeklyVolume, StreakData } from '@/types';
 import { formatVolume } from '@/utils';
 
 export default function HistoryScreen() {
@@ -19,22 +19,7 @@ export default function HistoryScreen() {
   const [weeklyVolume, setWeeklyVolume] = useState<WeeklyVolume | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
 
-  useEffect(() => {
-    loadWorkouts();
-  }, []);
-
-  useFocusEffect(
-    React.useCallback(() => {
-      loadWorkouts();
-      loadWeeklyVolume();
-    }, [weekOffset])
-  );
-
-  useEffect(() => {
-    loadWeeklyVolume();
-  }, [weekOffset]);
-
-  const loadWorkouts = async () => {
+  const loadWorkouts = React.useCallback(async () => {
     setIsLoading(true);
     const [recentWorkouts, streak] = await Promise.all([
       db.getRecentWorkouts(50),
@@ -43,12 +28,27 @@ export default function HistoryScreen() {
     setWorkouts(recentWorkouts);
     setStreakData(streak);
     setIsLoading(false);
-  };
+  }, []);
 
-  const loadWeeklyVolume = async () => {
+  const loadWeeklyVolume = React.useCallback(async () => {
     const volume = await db.getWeeklyVolumeByMuscle(weekOffset);
     setWeeklyVolume(volume);
-  };
+  }, [weekOffset]);
+
+  useEffect(() => {
+    loadWorkouts();
+  }, [loadWorkouts]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadWorkouts();
+      loadWeeklyVolume();
+    }, [loadWorkouts, loadWeeklyVolume])
+  );
+
+  useEffect(() => {
+    loadWeeklyVolume();
+  }, [loadWeeklyVolume]);
 
   const formatDate = (timestamp: number) => {
     const date = new Date(timestamp);
@@ -347,6 +347,10 @@ const styles = StyleSheet.create({
   emptyVolumeCard: {
     alignItems: 'center',
     paddingVertical: spacing.lg,
+  },
+  emptyText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
   },
   volumeList: {
     gap: spacing.md,

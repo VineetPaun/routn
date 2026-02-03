@@ -5,7 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Button, EmptyState } from '@/components/ui';
-import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
+import { colors, fontSize, spacing } from '@/constants/theme';
 import { useWorkoutStore } from '@/store';
 import * as db from '@/db';
 import type { RoutineSummary } from '@/types';

@@ -28,6 +28,7 @@ export default function SettingsScreen() {
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExportJSON = async () => {
+    if (isExporting) return;
     setIsExporting(true);
     try {
       const [workouts, exercises, routines, personalRecords] = await Promise.all([
@@ -58,6 +59,7 @@ export default function SettingsScreen() {
         });
       }
     } catch (error) {
+      console.error('Export JSON failed:', error);
       Alert.alert('Export Failed', 'Failed to export data. Please try again.');
     } finally {
       setIsExporting(false);
@@ -65,6 +67,7 @@ export default function SettingsScreen() {
   };
 
   const handleExportCSV = async () => {
+    if (isExporting) return;
     setIsExporting(true);
     try {
       const workouts = await db.getAllWorkouts();
@@ -103,6 +106,7 @@ export default function SettingsScreen() {
         });
       }
     } catch (error) {
+      console.error('Export CSV failed:', error);
       Alert.alert('Export Failed', 'Failed to export data. Please try again.');
     } finally {
       setIsExporting(false);
@@ -290,6 +294,7 @@ export default function SettingsScreen() {
 
                 Alert.alert('Import Complete', 'Your data has been restored.');
               } catch (error) {
+                console.error('Import failed:', error);
                 Alert.alert('Import Failed', 'Unable to import this backup.');
               } finally {
                 setIsExporting(false);
@@ -299,6 +304,7 @@ export default function SettingsScreen() {
         ]
       );
     } catch (error) {
+      console.error('Import failed:', error);
       Alert.alert('Import Failed', 'Failed to import data. Make sure the file is a valid ROUTN backup.');
     }
   };
