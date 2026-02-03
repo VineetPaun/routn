@@ -6,7 +6,7 @@ import { Card, Button } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius, gymMode } from '@/constants/theme';
 import type { ActiveWorkoutExercise, SetData, MuscleGroup } from '@/types';
 import { MUSCLE_GROUP_LABELS } from '@/types';
-import { useSettingsStore } from '@/store';
+import { useUnits, useGymModeEnabled } from '@/store';
 import { formatWeight, convertWeight } from '@/utils';
 
 interface ExerciseCardProps {
@@ -36,10 +36,8 @@ export function ExerciseCard({
 }: ExerciseCardProps) {
   const workingSets = exercise.sets.filter((s) => !s.isWarmup);
   const completedSets = workingSets.filter((s) => s.completedAt !== null);
-  const { units, gymModeEnabled } = useSettingsStore((state) => ({
-    units: state.units,
-    gymModeEnabled: state.gymModeEnabled,
-  }));
+  const units = useUnits();
+  const gymModeEnabled = useGymModeEnabled();
   const [notesExpanded, setNotesExpanded] = useState(!!exercise.notes);
   const [notes, setNotes] = useState(exercise.notes ?? '');
 
@@ -66,8 +64,12 @@ export function ExerciseCard({
 
   return (
     <Card variant="default" padding="none" style={styles.container}>
-      <Pressable onPress={onShowHistory} style={styles.header}>
-        <View style={styles.headerLeft}>
+      <View style={styles.header}>
+        <Pressable
+          onPress={onShowHistory}
+          style={styles.headerLeft}
+          disabled={!onShowHistory}
+        >
           <Text style={[styles.exerciseName, gymModeEnabled && styles.exerciseNameGym]}>
             {exercise.exerciseName}
           </Text>
@@ -79,7 +81,7 @@ export function ExerciseCard({
               Suggested next: {suggestion.label} (+{suggestion.increment} {units})
             </Text>
           )}
-        </View>
+        </Pressable>
         <View style={styles.headerRight}>
           <Text style={styles.setCount}>
             {completedSets.length}/{workingSets.length}
@@ -88,7 +90,7 @@ export function ExerciseCard({
             <Ionicons name="close" size={20} color={colors.text.muted} />
           </Pressable>
         </View>
-      </Pressable>
+      </View>
 
       <View style={styles.setsContainer}>
         <View style={styles.setsHeader}>

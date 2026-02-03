@@ -37,6 +37,22 @@ export async function initializeDatabase(): Promise<void> {
     // Run migrations
     await runMigrations(db, currentVersion, SCHEMA_VERSION);
   }
+
+  // Ensure exercise library exists (handles failed seed on first run)
+  try {
+    const result = await db.getFirstAsync<{ count: number }>(
+      'SELECT COUNT(*) as count FROM exercises'
+    );
+    if (!result?.count) {
+      await seedExercises(db);
+    }
+  } catch (error) {
+    // If table is missing for any reason, recreate schema and seed
+    await db.execAsync(CREATE_TABLES_SQL);
+    await db.execAsync(CREATE_INDEXES_SQL);
+    await setSchemaVersion(db, SCHEMA_VERSION);
+    await seedExercises(db);
+  }
 }
 
 async function getSchemaVersion(db: SQLite.SQLiteDatabase): Promise<number> {

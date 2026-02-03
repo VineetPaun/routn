@@ -1,3 +1,4 @@
+import '../polyfills';
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet, Text, Platform } from 'react-native';
 import { Stack } from 'expo-router';

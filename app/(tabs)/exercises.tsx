@@ -16,7 +16,9 @@ import * as Haptics from 'expo-haptics';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '@/constants/muscles';
 import * as db from '@/db';
-import type { Exercise, MuscleGroup } from '@/types';
+import type { Exercise, MuscleGroup, Equipment } from '@/types';
+import { EQUIPMENT_LABELS } from '@/types';
+import { ExerciseThumbnail } from '@/components/ui';
 
 export default function ExercisesScreen() {
   const router = useRouter();
@@ -26,6 +28,20 @@ export default function ExercisesScreen() {
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'all' | 'favorites'>(
     'all'
   );
+  const [selectedEquipment, setSelectedEquipment] = useState<Equipment | 'all'>('all');
+
+  const equipmentOptions: Equipment[] = [
+    'barbell',
+    'dumbbell',
+    'cable',
+    'machine',
+    'smith_machine',
+    'ez_bar',
+    'kettlebell',
+    'bodyweight',
+    'resistance_band',
+    'other',
+  ];
 
   const loadExercises = useCallback(async () => {
     const allExercises = await db.getAllExercises();
@@ -47,6 +63,10 @@ export default function ExercisesScreen() {
       filtered = filtered.filter((e) => e.muscleGroup === selectedMuscle);
     }
 
+    if (selectedEquipment !== 'all') {
+      filtered = filtered.filter((e) => e.equipment === selectedEquipment);
+    }
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter((e) => e.name.toLowerCase().includes(query));
@@ -59,7 +79,7 @@ export default function ExercisesScreen() {
     });
 
     setFilteredExercises(filtered);
-  }, [exercises, searchQuery, selectedMuscle]);
+  }, [exercises, searchQuery, selectedMuscle, selectedEquipment]);
 
   useEffect(() => {
     filterExercises();
@@ -80,16 +100,21 @@ export default function ExercisesScreen() {
       style={({ pressed }) => [styles.exerciseItem, pressed && styles.exerciseItemPressed]}
       onPress={() => router.push(`/exercise/${item.id}` as any)}
     >
+      <ExerciseThumbnail muscleGroup={item.muscleGroup} equipment={item.equipment} />
       <View style={styles.exerciseInfo}>
         <Text style={styles.exerciseName}>{item.name}</Text>
         <Text style={styles.exerciseMuscle}>
           {MUSCLE_GROUP_LABELS[item.muscleGroup]}
+          {item.equipment && ` • ${EQUIPMENT_LABELS[item.equipment]}`}
           {item.isCustom && ' • Custom'}
         </Text>
       </View>
       <View style={styles.exerciseActions}>
         <Pressable
-          onPress={() => handleToggleFavorite(item.id)}
+          onPress={(event) => {
+            event.stopPropagation();
+            handleToggleFavorite(item.id);
+          }}
           hitSlop={12}
           style={styles.favoriteButton}
         >
@@ -135,6 +160,48 @@ export default function ExercisesScreen() {
           </Pressable>
         )}
       </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterContainer}
+      >
+        <Pressable
+          style={[
+            styles.filterChip,
+            selectedEquipment === 'all' && styles.filterChipActive,
+          ]}
+          onPress={() => setSelectedEquipment('all')}
+        >
+          <Text
+            style={[
+              styles.filterChipText,
+              selectedEquipment === 'all' && styles.filterChipTextActive,
+            ]}
+          >
+            All Equipment
+          </Text>
+        </Pressable>
+        {equipmentOptions.map((equipment) => (
+          <Pressable
+            key={equipment}
+            style={[
+              styles.filterChip,
+              selectedEquipment === equipment && styles.filterChipActive,
+            ]}
+            onPress={() => setSelectedEquipment(equipment)}
+          >
+            <Text
+              style={[
+                styles.filterChipText,
+                selectedEquipment === equipment && styles.filterChipTextActive,
+              ]}
+            >
+              {EQUIPMENT_LABELS[equipment]}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
 
       <ScrollView
         horizontal
@@ -286,6 +353,18 @@ const styles = StyleSheet.create({
   },
   exerciseItemPressed: {
     backgroundColor: colors.bg.secondary,
+  },
+  exerciseIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.bg.tertiary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.md,
+  },
+  exerciseIconText: {
+    fontSize: fontSize.base,
   },
   exerciseInfo: {
     flex: 1,

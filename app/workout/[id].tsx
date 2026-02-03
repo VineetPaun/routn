@@ -1,23 +1,26 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   Pressable,
   Alert,
   KeyboardAvoidingView,
   Platform,
   TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { Button, EmptyState, TagChip } from '@/components/ui';
+import { Button, ExerciseThumbnail } from '@/components/ui';
 import { ExerciseCard, RestTimer, WorkoutHeader } from '@/components/workout';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
+import { MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '@/constants/muscles';
 import {
   useWorkoutStore,
   useActiveWorkout,
@@ -25,8 +28,9 @@ import {
   useSettingsStore,
   useRecentPRs,
 } from '@/store';
-import type { SetData, WorkoutTag } from '@/types';
-import { WORKOUT_TAGS } from '@/types';
+import type { Exercise, MuscleGroup, SetData, Equipment } from '@/types';
+import { EQUIPMENT_LABELS } from '@/types';
+import * as db from '@/db';
 
 export default function ActiveWorkoutScreen() {
   const router = useRouter();
@@ -36,13 +40,13 @@ export default function ActiveWorkoutScreen() {
   const {
     resumeWorkout,
     removeExercise,
+    addExercise,
     addSet,
     updateSet,
     deleteSet,
     completeSet,
     updateExerciseNotes,
     updateWorkoutNotes,
-    updateWorkoutTags,
     completeWorkout,
     discardWorkout,
     clearRecentPRs,
@@ -52,7 +56,26 @@ export default function ActiveWorkoutScreen() {
     useSettingsStore();
   const [duration, setDuration] = useState(0);
   const [notes, setNotes] = useState('');
-  const [tags, setTags] = useState<WorkoutTag[]>([]);
+  const [libraryExercises, setLibraryExercises] = useState<Exercise[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'all' | 'favorites'>(
+    'all'
+  );
+  const [selectedEquipment, setSelectedEquipment] = useState<Equipment | 'all'>('all');
+  const [isLibraryLoading, setIsLibraryLoading] = useState(false);
+
+  const equipmentOptions: Equipment[] = [
+    'barbell',
+    'dumbbell',
+    'cable',
+    'machine',
+    'smith_machine',
+    'ez_bar',
+    'kettlebell',
+    'bodyweight',
+    'resistance_band',
+    'other',
+  ];
 
   useEffect(() => {
     if (id && (!activeWorkout || activeWorkout.id !== id)) {
@@ -86,7 +109,6 @@ export default function ActiveWorkoutScreen() {
   useEffect(() => {
     if (activeWorkout) {
       setNotes(activeWorkout.notes ?? '');
-      setTags(activeWorkout.tags as WorkoutTag[]);
     }
   }, [activeWorkout]);
 
@@ -115,8 +137,61 @@ export default function ActiveWorkoutScreen() {
     }, 0);
   }, [activeWorkout]);
 
+  const loadLibraryExercises = useCallback(async () => {
+    setIsLibraryLoading(true);
+    try {
+      const allExercises = await db.getAllExercises();
+      setLibraryExercises(allExercises);
+    } finally {
+      setIsLibraryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLibraryExercises();
+  }, [loadLibraryExercises]);
+
+  const filteredLibraryExercises = useMemo(() => {
+    let filtered = [...libraryExercises];
+
+    if (selectedMuscle === 'favorites') {
+      filtered = filtered.filter((exercise) => exercise.isFavorite);
+    } else if (selectedMuscle !== 'all') {
+      filtered = filtered.filter((exercise) => exercise.muscleGroup === selectedMuscle);
+    }
+
+    if (selectedEquipment !== 'all') {
+      filtered = filtered.filter((exercise) => exercise.equipment === selectedEquipment);
+    }
+
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter((exercise) => exercise.name.toLowerCase().includes(query));
+    }
+
+    filtered.sort((a, b) => {
+      if (a.isFavorite && !b.isFavorite) return -1;
+      if (!a.isFavorite && b.isFavorite) return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    return filtered;
+  }, [libraryExercises, searchQuery, selectedMuscle, selectedEquipment]);
+
   const handleAddExercise = () => {
     router.push('/exercise/picker' as any);
+  };
+
+  const handleAddExerciseFromLibrary = useCallback(
+    async (exercise: Exercise) => {
+      await addExercise(exercise.id, exercise.name, exercise.muscleGroup);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    },
+    [addExercise]
+  );
+
+  const handleCreateExercise = () => {
+    router.push('/exercise/create' as any);
   };
 
   const handleAddSet = async (workoutExerciseId: string) => {
@@ -169,14 +244,6 @@ export default function ActiveWorkoutScreen() {
         },
       ]
     );
-  };
-
-  const toggleTag = (tag: WorkoutTag) => {
-    const nextTags = tags.includes(tag)
-      ? tags.filter((t) => t !== tag)
-      : [...tags, tag];
-    setTags(nextTags);
-    void updateWorkoutTags(nextTags);
   };
 
   const handleFinishWorkout = () => {
@@ -242,6 +309,33 @@ export default function ActiveWorkoutScreen() {
     );
   };
 
+  const renderLibraryExercise = useCallback(
+    ({ item }: { item: Exercise }) => (
+      <Pressable
+        style={({ pressed }) => [
+          styles.libraryRow,
+          pressed && styles.libraryRowPressed,
+        ]}
+        onPress={() => handleAddExerciseFromLibrary(item)}
+      >
+        <ExerciseThumbnail muscleGroup={item.muscleGroup} equipment={item.equipment} size={34} />
+        <View style={styles.libraryInfo}>
+          <Text style={styles.libraryName}>{item.name}</Text>
+          <Text style={styles.libraryMeta}>
+            {MUSCLE_GROUP_LABELS[item.muscleGroup]}
+            {item.equipment && ` • ${EQUIPMENT_LABELS[item.equipment]}`}
+            {item.isCustom ? ' • Custom' : ''}
+          </Text>
+        </View>
+        <View style={styles.libraryAction}>
+          <Ionicons name="add" size={18} color={colors.text.primary} />
+          <Text style={styles.libraryActionText}>Add</Text>
+        </View>
+      </Pressable>
+    ),
+    [handleAddExerciseFromLibrary]
+  );
+
   if (!activeWorkout) {
     return (
       <SafeAreaView style={styles.container}>
@@ -285,42 +379,207 @@ export default function ActiveWorkoutScreen() {
 
         <RestTimer />
 
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.tagsSection}>
-            <Text style={styles.sectionLabel}>Quick Tags</Text>
-            <View style={styles.tagsRow}>
-              {WORKOUT_TAGS.map((tag) => (
-                <TagChip
-                  key={tag}
-                  label={tag}
-                  active={tags.includes(tag)}
-                  onPress={() => toggleTag(tag)}
+        {activeWorkout.exercises.length === 0 ? (
+          <FlatList
+            data={filteredLibraryExercises}
+            keyExtractor={(item) => item.id}
+            renderItem={renderLibraryExercise}
+            style={styles.scrollView}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            ListHeaderComponent={
+              <View style={styles.libraryHeader}>
+                <View style={styles.libraryHeaderRow}>
+                  <Text style={styles.libraryTitle}>Exercise Library</Text>
+                  <Button
+                    title="New"
+                    variant="secondary"
+                    size="sm"
+                    onPress={handleCreateExercise}
+                  />
+                </View>
+                <View style={styles.searchContainer}>
+                  <Ionicons
+                    name="search"
+                    size={18}
+                    color={colors.text.muted}
+                    style={styles.searchIcon}
+                  />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search exercises..."
+                    placeholderTextColor={colors.text.muted}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  {searchQuery.length > 0 && (
+                    <Pressable onPress={() => setSearchQuery('')}>
+                      <Ionicons name="close-circle" size={18} color={colors.text.muted} />
+                    </Pressable>
+                  )}
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filterContainer}
+                >
+                  <Pressable
+                    style={[
+                      styles.filterChip,
+                      selectedEquipment === 'all' && styles.filterChipActive,
+                    ]}
+                    onPress={() => setSelectedEquipment('all')}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        selectedEquipment === 'all' && styles.filterChipTextActive,
+                      ]}
+                    >
+                      All Equipment
+                    </Text>
+                  </Pressable>
+                  {equipmentOptions.map((equipment) => (
+                    <Pressable
+                      key={equipment}
+                      style={[
+                        styles.filterChip,
+                        selectedEquipment === equipment && styles.filterChipActive,
+                      ]}
+                      onPress={() => setSelectedEquipment(equipment)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          selectedEquipment === equipment && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {EQUIPMENT_LABELS[equipment]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filterContainer}
+                >
+                  <Pressable
+                    style={[
+                      styles.filterChip,
+                      selectedMuscle === 'all' && styles.filterChipActive,
+                    ]}
+                    onPress={() => setSelectedMuscle('all')}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        selectedMuscle === 'all' && styles.filterChipTextActive,
+                      ]}
+                    >
+                      All ({libraryExercises.length})
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.filterChip,
+                      selectedMuscle === 'favorites' && styles.filterChipActive,
+                    ]}
+                    onPress={() => setSelectedMuscle('favorites')}
+                  >
+                    <Ionicons
+                      name="star"
+                      size={14}
+                      color={
+                        selectedMuscle === 'favorites'
+                          ? colors.bg.primary
+                          : colors.text.secondary
+                      }
+                      style={{ marginRight: 4 }}
+                    />
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        selectedMuscle === 'favorites' && styles.filterChipTextActive,
+                      ]}
+                    >
+                      Favorites
+                    </Text>
+                  </Pressable>
+                  {MUSCLE_GROUPS.map((muscle) => (
+                    <Pressable
+                      key={muscle}
+                      style={[
+                        styles.filterChip,
+                        selectedMuscle === muscle && styles.filterChipActive,
+                      ]}
+                      onPress={() => setSelectedMuscle(muscle)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          selectedMuscle === muscle && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {MUSCLE_GROUP_LABELS[muscle]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            }
+            ListEmptyComponent={
+              <View style={styles.libraryEmpty}>
+                {isLibraryLoading ? (
+                  <>
+                    <ActivityIndicator size="small" color={colors.text.secondary} />
+                    <Text style={styles.libraryEmptyText}>Loading exercises...</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.libraryEmptyText}>No exercises found</Text>
+                    <Text style={styles.libraryEmptySubtext}>
+                      Try a different search or filter.
+                    </Text>
+                    {searchQuery.length > 0 && (
+                      <Button
+                        title="Clear Search"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => setSearchQuery('')}
+                        style={styles.libraryEmptyButton}
+                      />
+                    )}
+                  </>
+                )}
+              </View>
+            }
+            ListFooterComponent={
+              <View style={styles.notesSection}>
+                <Text style={styles.sectionLabel}>Workout Notes</Text>
+                <TextInput
+                  style={styles.notesInput}
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder="Add notes for this workout..."
+                  placeholderTextColor={colors.text.muted}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                  onBlur={() => void updateWorkoutNotes(notes.trim() ? notes.trim() : null)}
                 />
-              ))}
-            </View>
-          </View>
-
-          {activeWorkout.exercises.length === 0 ? (
-            <EmptyState
-              title="No exercises yet"
-              description="Add an exercise to start logging sets"
-              icon={
-                <Ionicons name="barbell-outline" size={48} color={colors.text.muted} />
-              }
-              action={
-                <Button
-                  title="Add Exercise"
-                  onPress={handleAddExercise}
-                  icon={<Ionicons name="add" size={18} color={colors.bg.primary} />}
-                />
-              }
-            />
-          ) : (
-            activeWorkout.exercises.map((exercise) => (
+              </View>
+            }
+          />
+        ) : (
+          <ScrollView
+            style={styles.scrollView}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {activeWorkout.exercises.map((exercise) => (
               <ExerciseCard
                 key={exercise.id}
                 exercise={exercise}
@@ -345,10 +604,8 @@ export default function ActiveWorkoutScreen() {
                 recentPRSetIds={recentPRSetIds}
                 onUpdateNotes={(value) => updateExerciseNotes(exercise.id, value)}
               />
-            ))
-          )}
+            ))}
 
-          {activeWorkout.exercises.length > 0 && (
             <Button
               title="Add Exercise"
               variant="secondary"
@@ -358,23 +615,23 @@ export default function ActiveWorkoutScreen() {
               icon={<Ionicons name="add" size={20} color={colors.text.primary} />}
               style={styles.addButton}
             />
-          )}
 
-          <View style={styles.notesSection}>
-            <Text style={styles.sectionLabel}>Workout Notes</Text>
-            <TextInput
-              style={styles.notesInput}
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Add notes for this workout..."
-              placeholderTextColor={colors.text.muted}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-              onBlur={() => void updateWorkoutNotes(notes.trim() ? notes.trim() : null)}
-            />
-          </View>
-        </ScrollView>
+            <View style={styles.notesSection}>
+              <Text style={styles.sectionLabel}>Workout Notes</Text>
+              <TextInput
+                style={styles.notesInput}
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Add notes for this workout..."
+                placeholderTextColor={colors.text.muted}
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+                onBlur={() => void updateWorkoutNotes(notes.trim() ? notes.trim() : null)}
+              />
+            </View>
+          </ScrollView>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -413,8 +670,132 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     paddingBottom: spacing.xl,
   },
-  tagsSection: {
+  libraryHeader: {
     marginBottom: spacing.md,
+  },
+  libraryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  libraryTitle: {
+    fontSize: fontSize.lg,
+    fontWeight: '600',
+    color: colors.text.primary,
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bg.secondary,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  searchIcon: {
+    marginRight: spacing.sm,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: fontSize.base,
+    color: colors.text.primary,
+  },
+  filterContainer: {
+    paddingBottom: spacing.xs,
+    gap: spacing.sm,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.bg.tertiary,
+  },
+  filterChipActive: {
+    backgroundColor: colors.text.primary,
+  },
+  filterChipText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+    fontWeight: '500',
+  },
+  filterChipTextActive: {
+    color: colors.bg.primary,
+  },
+  libraryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.bg.secondary,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    marginBottom: spacing.sm,
+  },
+  libraryRowPressed: {
+    backgroundColor: colors.bg.tertiary,
+  },
+  libraryIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.bg.tertiary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.md,
+  },
+  libraryInfo: {
+    flex: 1,
+  },
+  libraryName: {
+    fontSize: fontSize.base,
+    fontWeight: '500',
+    color: colors.text.primary,
+  },
+  libraryMeta: {
+    fontSize: fontSize.xs,
+    color: colors.text.muted,
+    marginTop: 2,
+  },
+  libraryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.bg.elevated,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  libraryActionText: {
+    fontSize: fontSize.xs,
+    fontWeight: '600',
+    color: colors.text.primary,
+  },
+  libraryEmpty: {
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
+    gap: spacing.xs,
+  },
+  libraryEmptyText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+    marginTop: spacing.xs,
+    textAlign: 'center',
+  },
+  libraryEmptySubtext: {
+    fontSize: fontSize.xs,
+    color: colors.text.muted,
+    textAlign: 'center',
+  },
+  libraryEmptyButton: {
+    marginTop: spacing.sm,
   },
   sectionLabel: {
     fontSize: fontSize.sm,
@@ -423,11 +804,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-  },
-  tagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
   },
   addButton: {
     marginTop: spacing.md,

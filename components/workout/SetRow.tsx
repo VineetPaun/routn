@@ -13,7 +13,7 @@ import { SwipeableRow } from '@/components/ui';
 import { SetEditModal } from './SetEditModal';
 import { colors, fontSize, spacing, borderRadius, animation } from '@/constants/theme';
 import type { SetData } from '@/types';
-import { useSettingsStore } from '@/store';
+import { useUnits, useGymModeEnabled } from '@/store';
 import { formatWeightInput, parseWeightInput } from '@/utils';
 
 interface SetRowProps {
@@ -37,10 +37,8 @@ export function SetRow({
   showPRBadge = false,
 }: SetRowProps) {
   const reduceMotion = useReducedMotion();
-  const { units, gymModeEnabled } = useSettingsStore((state) => ({
-    units: state.units,
-    gymModeEnabled: state.gymModeEnabled,
-  }));
+  const units = useUnits();
+  const gymModeEnabled = useGymModeEnabled();
   const [weight, setWeight] = useState(formatWeightInput(set.weight, units));
   const [reps, setReps] = useState(set.reps?.toString() ?? '');
   const [isEditOpen, setIsEditOpen] = useState(false);

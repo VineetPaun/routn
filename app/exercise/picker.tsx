@@ -17,7 +17,9 @@ import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '@/constants/muscles';
 import { useWorkoutStore } from '@/store';
 import * as db from '@/db';
-import type { Exercise, MuscleGroup } from '@/types';
+import type { Exercise, MuscleGroup, Equipment } from '@/types';
+import { EQUIPMENT_LABELS } from '@/types';
+import { ExerciseThumbnail } from '@/components/ui';
 
 export default function ExercisePickerScreen() {
   const router = useRouter();
@@ -29,7 +31,21 @@ export default function ExercisePickerScreen() {
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'all' | 'favorites'>(
     'all'
   );
+  const [selectedEquipment, setSelectedEquipment] = useState<Equipment | 'all'>('all');
   const [isLoading, setIsLoading] = useState(true);
+
+  const equipmentOptions: Equipment[] = [
+    'barbell',
+    'dumbbell',
+    'cable',
+    'machine',
+    'smith_machine',
+    'ez_bar',
+    'kettlebell',
+    'bodyweight',
+    'resistance_band',
+    'other',
+  ];
 
   const loadExercises = useCallback(async () => {
     setIsLoading(true);
@@ -54,6 +70,10 @@ export default function ExercisePickerScreen() {
       filtered = filtered.filter((e) => e.muscleGroup === selectedMuscle);
     }
 
+    if (selectedEquipment !== 'all') {
+      filtered = filtered.filter((e) => e.equipment === selectedEquipment);
+    }
+
     // Filter by search query
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
@@ -68,7 +88,7 @@ export default function ExercisePickerScreen() {
     });
 
     setFilteredExercises(filtered);
-  }, [exercises, searchQuery, selectedMuscle]);
+  }, [exercises, searchQuery, selectedMuscle, selectedEquipment]);
 
   useEffect(() => {
     filterExercises();
@@ -105,15 +125,19 @@ export default function ExercisePickerScreen() {
       style={({ pressed }) => [styles.exerciseItem, pressed && styles.exerciseItemPressed]}
       onPress={() => handleSelectExercise(item)}
     >
+      <ExerciseThumbnail muscleGroup={item.muscleGroup} equipment={item.equipment} />
       <View style={styles.exerciseInfo}>
         <Text style={styles.exerciseName}>{item.name}</Text>
         <Text style={styles.exerciseMuscle}>
           {MUSCLE_GROUP_LABELS[item.muscleGroup]}
-          {item.equipment && ` • ${item.equipment}`}
+          {item.equipment && ` • ${EQUIPMENT_LABELS[item.equipment]}`}
         </Text>
       </View>
       <Pressable
-        onPress={() => handleToggleFavorite(item.id)}
+        onPress={(event) => {
+          event.stopPropagation();
+          handleToggleFavorite(item.id);
+        }}
         hitSlop={12}
         style={styles.favoriteButton}
       >
@@ -124,6 +148,50 @@ export default function ExercisePickerScreen() {
         />
       </Pressable>
     </Pressable>
+  );
+
+  const renderEquipmentFilter = () => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.filterContainer}
+    >
+      <Pressable
+        style={[
+          styles.filterChip,
+          selectedEquipment === 'all' && styles.filterChipActive,
+        ]}
+        onPress={() => setSelectedEquipment('all')}
+      >
+        <Text
+          style={[
+            styles.filterChipText,
+            selectedEquipment === 'all' && styles.filterChipTextActive,
+          ]}
+        >
+          All Equipment
+        </Text>
+      </Pressable>
+      {equipmentOptions.map((equipment) => (
+        <Pressable
+          key={equipment}
+          style={[
+            styles.filterChip,
+            selectedEquipment === equipment && styles.filterChipActive,
+          ]}
+          onPress={() => setSelectedEquipment(equipment)}
+        >
+          <Text
+            style={[
+              styles.filterChipText,
+              selectedEquipment === equipment && styles.filterChipTextActive,
+            ]}
+          >
+            {EQUIPMENT_LABELS[equipment]}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
   );
 
   const renderMuscleFilter = () => (
@@ -226,6 +294,7 @@ export default function ExercisePickerScreen() {
         )}
       </View>
 
+      {renderEquipmentFilter()}
       {renderMuscleFilter()}
 
       <FlatList
@@ -326,6 +395,18 @@ const styles = StyleSheet.create({
   },
   exerciseItemPressed: {
     backgroundColor: colors.bg.secondary,
+  },
+  exerciseIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.bg.tertiary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.md,
+  },
+  exerciseIconText: {
+    fontSize: fontSize.base,
   },
   exerciseInfo: {
     flex: 1,

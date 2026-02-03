@@ -2,6 +2,7 @@ export { Button } from './Button';
 export { Card } from './Card';
 export { Input } from './Input';
 export { Badge } from './Badge';
+export { ExerciseThumbnail } from './ExerciseThumbnail';
 export { SwipeableRow } from './SwipeableRow';
 export { AnimatedPressable } from './AnimatedPressable';
 export { EmptyState } from './EmptyState';
