@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Alert, Switch, Pressable } from 're
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system';
+import { Paths, File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { Card, Button, ListItem } from '@/components/ui';
@@ -44,12 +44,12 @@ export default function SettingsScreen() {
       };
 
       const fileName = `routn_backup_${new Date().toISOString().split('T')[0]}.json`;
-      const filePath = `${FileSystem.documentDirectory}${fileName}`;
-
-      await FileSystem.writeAsStringAsync(filePath, JSON.stringify(exportData, null, 2));
+      const file = new File(Paths.document, fileName);
+      
+      await file.write(JSON.stringify(exportData, null, 2));
 
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(filePath, {
+        await Sharing.shareAsync(file.uri, {
           mimeType: 'application/json',
           dialogTitle: 'Export ROUTN Data',
         });
@@ -87,12 +87,12 @@ export default function SettingsScreen() {
       }
 
       const fileName = `routn_export_${new Date().toISOString().split('T')[0]}.csv`;
-      const filePath = `${FileSystem.documentDirectory}${fileName}`;
-
-      await FileSystem.writeAsStringAsync(filePath, csv);
+      const file = new File(Paths.document, fileName);
+      
+      await file.write(csv);
 
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(filePath, {
+        await Sharing.shareAsync(file.uri, {
           mimeType: 'text/csv',
           dialogTitle: 'Export ROUTN Data',
         });
@@ -113,7 +113,8 @@ export default function SettingsScreen() {
       if (result.canceled) return;
 
       const fileUri = result.assets[0].uri;
-      const content = await FileSystem.readAsStringAsync(fileUri);
+      const file = new File(fileUri);
+      const content = await file.text();
       const data = JSON.parse(content);
 
       Alert.alert(
