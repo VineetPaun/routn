@@ -21,6 +21,13 @@ interface UIState {
     exerciseName: string | null;
     prTypes: PRType[];
   };
+
+  // Achievement Toast
+  achievement: {
+    visible: boolean;
+    title: string | null;
+    subtitle: string | null;
+  };
   
   // Exercise Picker
   exercisePickerVisible: boolean;
@@ -34,6 +41,8 @@ interface UIState {
   toggleGymMode: () => void;
   showPRCelebration: (exerciseId: string, exerciseName: string, prTypes: PRType[]) => void;
   hidePRCelebration: () => void;
+  showAchievement: (title: string, subtitle?: string | null) => void;
+  hideAchievement: () => void;
   setExercisePickerVisible: (visible: boolean) => void;
 }
 
@@ -51,6 +60,12 @@ export const useUIStore = create<UIState>((set, get) => ({
     exerciseId: null,
     exerciseName: null,
     prTypes: [],
+  },
+
+  achievement: {
+    visible: false,
+    title: null,
+    subtitle: null,
   },
   
   exercisePickerVisible: false,
@@ -129,6 +144,39 @@ export const useUIStore = create<UIState>((set, get) => ({
     });
   },
 
+  showAchievement: (title, subtitle) => {
+    set({
+      achievement: {
+        visible: true,
+        title,
+        subtitle: subtitle ?? null,
+      },
+    });
+
+    setTimeout(() => {
+      const { achievement } = get();
+      if (achievement.title === title) {
+        set({
+          achievement: {
+            visible: false,
+            title: null,
+            subtitle: null,
+          },
+        });
+      }
+    }, 2200);
+  },
+
+  hideAchievement: () => {
+    set({
+      achievement: {
+        visible: false,
+        title: null,
+        subtitle: null,
+      },
+    });
+  },
+
   setExercisePickerVisible: (visible) => set({ exercisePickerVisible: visible }),
 }));
 
@@ -136,4 +184,5 @@ export const useUIStore = create<UIState>((set, get) => ({
 export const useRestTimer = () => useUIStore((state) => state.restTimer);
 export const useIsGymModeActive = () => useUIStore((state) => state.isGymModeActive);
 export const usePRCelebration = () => useUIStore((state) => state.prCelebration);
+export const useAchievement = () => useUIStore((state) => state.achievement);
 export const useExercisePickerVisible = () => useUIStore((state) => state.exercisePickerVisible);

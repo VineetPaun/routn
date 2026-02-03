@@ -9,6 +9,7 @@ import Animated, {
   withSpring,
   runOnJS,
   Easing,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -36,6 +37,7 @@ export function PRAnimation({ visible, prType, value, onComplete }: PRAnimationP
   const translateY = useSharedValue(20);
   const iconRotate = useSharedValue(0);
   const starScale = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
 
   const triggerHaptic = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -52,36 +54,50 @@ export function PRAnimation({ visible, prType, value, onComplete }: PRAnimationP
       // Trigger haptic feedback
       triggerHaptic();
 
-      // Animate in
-      scale.value = withSequence(
-        withSpring(1.1, { damping: 8 }),
-        withSpring(1, { damping: 12 })
-      );
-      
-      opacity.value = withTiming(1, { duration: 200 });
-      
-      translateY.value = withSpring(0, { damping: 12 });
-      
-      iconRotate.value = withSequence(
-        withDelay(100, withSpring(-10, { damping: 8 })),
-        withSpring(10, { damping: 8 }),
-        withSpring(0, { damping: 10 })
-      );
+      if (reduceMotion) {
+        scale.value = 1;
+        opacity.value = 1;
+        translateY.value = 0;
+        iconRotate.value = 0;
+        starScale.value = 1;
+      } else {
+        // Animate in
+        scale.value = withSequence(
+          withTiming(1.05, { duration: 160 }),
+          withTiming(1, { duration: 160 })
+        );
+        
+        opacity.value = withTiming(1, { duration: 160 });
+        
+        translateY.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.ease) });
+        
+        iconRotate.value = withSequence(
+          withDelay(80, withTiming(-8, { duration: 120 })),
+          withTiming(8, { duration: 120 }),
+          withTiming(0, { duration: 120 })
+        );
 
-      starScale.value = withDelay(
-        200,
-        withSequence(
-          withSpring(1.3, { damping: 6 }),
-          withSpring(1, { damping: 10 })
-        )
-      );
+        starScale.value = withDelay(
+          160,
+          withSequence(
+            withTiming(1.1, { duration: 120 }),
+            withTiming(1, { duration: 120 })
+          )
+        );
+      }
 
       // Auto dismiss after delay
       const timeout = setTimeout(() => {
-        opacity.value = withTiming(0, { duration: 300 });
-        translateY.value = withTiming(-20, { duration: 300, easing: Easing.in(Easing.ease) }, () => {
+        if (reduceMotion) {
+          opacity.value = 0;
+          translateY.value = -10;
           runOnJS(handleComplete)();
-        });
+        } else {
+          opacity.value = withTiming(0, { duration: 180 });
+          translateY.value = withTiming(-10, { duration: 180, easing: Easing.in(Easing.ease) }, () => {
+            runOnJS(handleComplete)();
+          });
+        }
       }, 2000);
 
       return () => clearTimeout(timeout);

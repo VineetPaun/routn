@@ -313,6 +313,32 @@ export async function updateWorkoutTags(workoutId: string, tags: string[]): Prom
   );
 }
 
+export async function updateWorkoutExerciseNotes(
+  workoutExerciseId: string,
+  notes: string | null
+): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    'UPDATE workout_exercises SET notes = ? WHERE id = ?',
+    [notes, workoutExerciseId]
+  );
+}
+
+export async function getAllWorkouts(): Promise<Workout[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ id: string }>(
+    'SELECT id FROM workouts ORDER BY started_at ASC'
+  );
+
+  const workouts: Workout[] = [];
+  for (const row of rows) {
+    const workout = await getWorkoutById(row.id);
+    if (workout) workouts.push(workout);
+  }
+
+  return workouts;
+}
+
 export async function getRecentWorkouts(limit: number = 20): Promise<WorkoutSummary[]> {
   const db = await getDatabase();
 

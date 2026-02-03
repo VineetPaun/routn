@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 import type { ActiveWorkout, ActiveWorkoutExercise, SetData, PRType } from '@/types';
 import * as db from '@/db';
+import { useUIStore } from './ui';
 import { v4 as uuid } from 'uuid';
 
 interface WorkoutState {
   activeWorkout: ActiveWorkout | null;
   isLoading: boolean;
-  recentPRs: { exerciseId: string; types: PRType[] }[];
+  recentPRs: { exerciseId: string; setId: string; types: PRType[] }[];
 
   // Actions
   loadActiveWorkout: () => Promise<void>;
@@ -17,7 +18,12 @@ interface WorkoutState {
   addSet: (workoutExerciseId: string, data?: Partial<SetData>) => Promise<string>;
   updateSet: (setId: string, data: Partial<SetData>) => Promise<void>;
   deleteSet: (setId: string) => Promise<void>;
-  completeSet: (setId: string, weight: number, reps: number, exerciseId: string) => Promise<PRType[]>;
+  completeSet: (
+    setId: string,
+    weight: number,
+    reps: number,
+    exerciseId: string
+  ) => Promise<{ prTypes: PRType[]; isFirstPR: boolean }>;
   updateExerciseNotes: (workoutExerciseId: string, notes: string | null) => void;
   updateWorkoutNotes: (notes: string | null) => Promise<void>;
   updateWorkoutTags: (tags: string[]) => Promise<void>;
@@ -225,11 +231,14 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
   completeSet: async (setId, weight, reps, exerciseId) => {
     const now = Date.now();
 
+    const prCountBefore = await db.getPersonalRecordCount();
+
     // Update the set with completion time
     await db.updateSet(setId, { weight, reps, completedAt: now });
 
     // Check for PRs
     const newPRs = await db.checkAndRecordPR(exerciseId, setId, weight, reps);
+    const isFirstPR = prCountBefore === 0 && newPRs.length > 0;
 
     // Update local state
     const { activeWorkout, recentPRs } = get();
@@ -247,17 +256,19 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
           })),
         },
         recentPRs: newPRs.length > 0
-          ? [...recentPRs, { exerciseId, types: newPRs }]
+          ? [...recentPRs, { exerciseId, setId, types: newPRs }]
           : recentPRs,
       });
     }
 
-    return newPRs;
+    return { prTypes: newPRs, isFirstPR };
   },
 
   updateExerciseNotes: (workoutExerciseId, notes) => {
     const { activeWorkout } = get();
     if (!activeWorkout) return;
+
+    void db.updateWorkoutExerciseNotes(workoutExerciseId, notes);
 
     set({
       activeWorkout: {
@@ -303,6 +314,23 @@ export const useWorkoutStore = create<WorkoutState>((set, get) => ({
 
     await db.completeWorkout(activeWorkout.id, notes);
     set({ activeWorkout: null, recentPRs: [] });
+
+    const { showAchievement } = useUIStore.getState();
+    const streak = await db.getStreakData();
+    const milestones = [3, 7, 14, 30];
+
+    for (const milestone of milestones) {
+      const key = `achievement_streak_${milestone}`;
+      const seen = await db.getMetadata(key);
+      if (!seen && streak.currentStreak >= milestone) {
+        showAchievement(
+          `${milestone}-Day Streak`,
+          'Consistency adds up.'
+        );
+        await db.setMetadata(key, Date.now().toString());
+        break;
+      }
+    }
   },
 
   discardWorkout: async () => {

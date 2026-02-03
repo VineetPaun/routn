@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   Pressable,
   ActivityIndicator,
   Alert,
@@ -12,7 +11,9 @@ import {
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flatlist';
+import { useFocusEffect } from '@react-navigation/native';
 import { Card, Button, Badge, SwipeableRow } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { useSettingsStore, useWorkoutStore } from '@/store';
@@ -25,6 +26,7 @@ export default function RoutineDetailScreen() {
   const router = useRouter();
   const units = useSettingsStore((state) => state.units);
   const startWorkout = useWorkoutStore((state) => state.startWorkout);
+  const reduceMotion = useReducedMotion();
 
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,6 +54,12 @@ export default function RoutineDetailScreen() {
     loadRoutine();
   }, [loadRoutine]);
 
+  useFocusEffect(
+    useCallback(() => {
+      loadRoutine();
+    }, [loadRoutine])
+  );
+
   const formatWeight = (weight: number | null) => {
     if (weight === null) return '';
     if (units === 'lbs') {
@@ -64,28 +72,7 @@ export default function RoutineDetailScreen() {
     if (!routine) return;
 
     try {
-      const workoutId = await db.createWorkout(routine.id, routine.name);
-
-      // Add exercises from routine
-      for (const exercise of routine.exercises) {
-        const workoutExerciseId = await db.addExerciseToWorkout(workoutId, exercise.exerciseId);
-        
-        // Create default sets based on routine defaults
-        for (let i = 0; i < exercise.defaultSets; i++) {
-          await db.addSet(workoutExerciseId, {
-            setNumber: i + 1,
-            weight: exercise.defaultWeight,
-            reps: exercise.defaultReps,
-            rpe: null,
-            isWarmup: false,
-            notes: null,
-          });
-        }
-      }
-
-      // Start the workout in Zustand store
-      startWorkout(workoutId);
-      
+      const workoutId = await startWorkout(routine.id, routine.name);
       router.push(`/workout/${workoutId}`);
     } catch (error) {
       console.error('Failed to start workout:', error);
@@ -116,6 +103,17 @@ export default function RoutineDetailScreen() {
     } catch (error) {
       console.error('Failed to remove exercise:', error);
       Alert.alert('Error', 'Failed to remove exercise');
+    }
+  };
+
+  const handleReorder = async (data: RoutineExercise[]) => {
+    if (!routine) return;
+    const newOrder = data.map((item) => item.id);
+    setRoutine({ ...routine, exercises: data, exerciseOrder: newOrder });
+    try {
+      await db.reorderRoutineExercises(routine.id, newOrder);
+    } catch (error) {
+      console.error('Failed to reorder routine:', error);
     }
   };
 
@@ -176,6 +174,44 @@ export default function RoutineDetailScreen() {
     );
   };
 
+  const renderRoutineItem = ({ item, drag, isActive }: RenderItemParams<RoutineExercise>) => (
+    <Animated.View entering={reduceMotion ? undefined : FadeInDown.delay(50)}>
+      <SwipeableRow onDelete={() => handleRemoveExercise(item.id)} enabled={!isActive}>
+        <Card style={styles.exerciseCard}>
+          <View style={styles.exerciseHeader}>
+            <Text style={styles.exerciseName}>{item.exerciseName}</Text>
+            <View style={styles.exerciseHeaderActions}>
+              <Badge
+                label={
+                  item.muscleGroup
+                    ? MUSCLE_GROUP_LABELS[item.muscleGroup as keyof typeof MUSCLE_GROUP_LABELS]
+                    : ''
+                }
+                variant="default"
+                size="sm"
+              />
+              <Pressable
+                onLongPress={drag}
+                delayLongPress={150}
+                style={styles.dragHandle}
+                hitSlop={8}
+              >
+                <Ionicons name="reorder-three" size={20} color={colors.text.muted} />
+              </Pressable>
+            </View>
+          </View>
+          <View style={styles.exerciseDetails}>
+            <Text style={styles.exerciseDefaults}>
+              {item.defaultSets} sets
+              {item.defaultReps && ` × ${item.defaultReps} reps`}
+              {item.defaultWeight && ` @ ${formatWeight(item.defaultWeight)}`}
+            </Text>
+          </View>
+        </Card>
+      </SwipeableRow>
+    </Animated.View>
+  );
+
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
@@ -225,132 +261,115 @@ export default function RoutineDetailScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {isEditing ? (
-          <>
-            <View style={styles.section}>
-              <Text style={styles.label}>Routine Name</Text>
-              <TextInput
-                style={styles.input}
-                value={editedName}
-                onChangeText={setEditedName}
-                placeholder="Routine name"
-                placeholderTextColor={colors.text.muted}
-              />
-            </View>
-            <View style={styles.section}>
-              <Text style={styles.label}>Description (Optional)</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                value={editedDescription}
-                onChangeText={setEditedDescription}
-                placeholder="Add a description..."
-                placeholderTextColor={colors.text.muted}
-                multiline
-                numberOfLines={3}
-                textAlignVertical="top"
-              />
-            </View>
-            <Button
-              title="Save Changes"
-              onPress={handleSaveEdit}
-              size="lg"
-              fullWidth
-              disabled={!editedName.trim()}
-            />
-          </>
-        ) : (
-          <>
-            {routine.description && (
-              <Text style={styles.description}>{routine.description}</Text>
+      <DraggableFlatList
+        data={routine.exercises}
+        keyExtractor={(item) => item.id}
+        renderItem={renderRoutineItem}
+        onDragEnd={({ data }) => handleReorder(data)}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={
+          <View>
+            {isEditing ? (
+              <>
+                <View style={styles.section}>
+                  <Text style={styles.label}>Routine Name</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editedName}
+                    onChangeText={setEditedName}
+                    placeholder="Routine name"
+                    placeholderTextColor={colors.text.muted}
+                  />
+                </View>
+                <View style={styles.section}>
+                  <Text style={styles.label}>Description (Optional)</Text>
+                  <TextInput
+                    style={[styles.input, styles.textArea]}
+                    value={editedDescription}
+                    onChangeText={setEditedDescription}
+                    placeholder="Add a description..."
+                    placeholderTextColor={colors.text.muted}
+                    multiline
+                    numberOfLines={3}
+                    textAlignVertical="top"
+                  />
+                </View>
+                <Button
+                  title="Save Changes"
+                  onPress={handleSaveEdit}
+                  size="lg"
+                  fullWidth
+                  disabled={!editedName.trim()}
+                />
+              </>
+            ) : (
+              <>
+                {routine.description && (
+                  <Text style={styles.description}>{routine.description}</Text>
+                )}
+
+                <View style={styles.statsRow}>
+                  <View style={styles.stat}>
+                    <Text style={styles.statValue}>{routine.exercises.length}</Text>
+                    <Text style={styles.statLabel}>Exercises</Text>
+                  </View>
+                  <View style={styles.stat}>
+                    <Text style={styles.statValue}>
+                      {routine.exercises.reduce((sum, e) => sum + e.defaultSets, 0)}
+                    </Text>
+                    <Text style={styles.statLabel}>Total Sets</Text>
+                  </View>
+                </View>
+
+                <Button
+                  title="Start Workout"
+                  onPress={handleStartWorkout}
+                  size="lg"
+                  fullWidth
+                  icon={<Ionicons name="play" size={20} color={colors.bg.primary} />}
+                  disabled={routine.exercises.length === 0}
+                />
+              </>
             )}
 
-            <View style={styles.statsRow}>
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>{routine.exercises.length}</Text>
-                <Text style={styles.statLabel}>Exercises</Text>
-              </View>
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>
-                  {routine.exercises.reduce((sum, e) => sum + e.defaultSets, 0)}
-                </Text>
-                <Text style={styles.statLabel}>Total Sets</Text>
-              </View>
-            </View>
-
-            <Button
-              title="Start Workout"
-              onPress={handleStartWorkout}
-              size="lg"
-              fullWidth
-              icon={<Ionicons name="play" size={20} color={colors.bg.primary} />}
-              disabled={routine.exercises.length === 0}
-            />
-          </>
-        )}
-
-        {/* Exercises */}
-        <Text style={styles.sectionTitle}>Exercises</Text>
-        {routine.exercises.length === 0 ? (
+            <Text style={styles.sectionTitle}>Exercises</Text>
+          </View>
+        }
+        ListEmptyComponent={
           <Card style={styles.emptyCard}>
             <Ionicons name="barbell-outline" size={32} color={colors.text.muted} />
             <Text style={styles.emptyText}>No exercises yet</Text>
             <Text style={styles.emptySubtext}>Add exercises to build your routine</Text>
           </Card>
-        ) : (
-          routine.exercises.map((exercise, index) => (
-            <Animated.View
-              key={exercise.id}
-              entering={FadeInDown.delay(index * 50)}
-            >
-              <SwipeableRow onDelete={() => handleRemoveExercise(exercise.id)}>
-                <Card style={styles.exerciseCard}>
-                  <View style={styles.exerciseHeader}>
-                    <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
-                    <Badge
-                      label={exercise.muscleGroup ? MUSCLE_GROUP_LABELS[exercise.muscleGroup as keyof typeof MUSCLE_GROUP_LABELS] : ''}
-                      variant="default"
-                      size="sm"
-                    />
-                  </View>
-                  <View style={styles.exerciseDetails}>
-                    <Text style={styles.exerciseDefaults}>
-                      {exercise.defaultSets} sets
-                      {exercise.defaultReps && ` × ${exercise.defaultReps} reps`}
-                      {exercise.defaultWeight && ` @ ${formatWeight(exercise.defaultWeight)}`}
-                    </Text>
-                  </View>
-                </Card>
-              </SwipeableRow>
-            </Animated.View>
-          ))
-        )}
+        }
+        ListFooterComponent={
+          <View>
+            <Button
+              title="Add Exercise"
+              onPress={handleAddExercise}
+              variant="secondary"
+              fullWidth
+              icon={<Ionicons name="add" size={20} color={colors.text.primary} />}
+              style={styles.addButton}
+            />
 
-        <Button
-          title="Add Exercise"
-          onPress={handleAddExercise}
-          variant="secondary"
-          fullWidth
-          icon={<Ionicons name="add" size={20} color={colors.text.primary} />}
-          style={styles.addButton}
-        />
+            {!isEditing && (
+              <View style={styles.actions}>
+                <Pressable style={styles.actionRow} onPress={handleDuplicate}>
+                  <Ionicons name="copy-outline" size={20} color={colors.text.secondary} />
+                  <Text style={styles.actionText}>Duplicate Routine</Text>
+                </Pressable>
+                <Pressable style={[styles.actionRow, styles.actionRowDanger]} onPress={handleDelete}>
+                  <Ionicons name="trash-outline" size={20} color={colors.accent.red} />
+                  <Text style={[styles.actionText, styles.actionTextDanger]}>Delete Routine</Text>
+                </Pressable>
+              </View>
+            )}
 
-        {/* Actions */}
-        {!isEditing && (
-          <View style={styles.actions}>
-            <Pressable style={styles.actionRow} onPress={handleDuplicate}>
-              <Ionicons name="copy-outline" size={20} color={colors.text.secondary} />
-              <Text style={styles.actionText}>Duplicate Routine</Text>
-            </Pressable>
-            <Pressable style={[styles.actionRow, styles.actionRowDanger]} onPress={handleDelete}>
-              <Ionicons name="trash-outline" size={20} color={colors.accent.red} />
-              <Text style={[styles.actionText, styles.actionTextDanger]}>Delete Routine</Text>
-            </Pressable>
+            <View style={styles.bottomSpacer} />
           </View>
-        )}
-
-        <View style={styles.bottomSpacer} />
-      </ScrollView>
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -489,12 +508,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.xs,
   },
+  exerciseHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
   exerciseName: {
     fontSize: fontSize.base,
     fontWeight: '600',
     color: colors.text.primary,
     flex: 1,
     marginRight: spacing.sm,
+  },
+  dragHandle: {
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
   },
   exerciseDetails: {
     flexDirection: 'row',

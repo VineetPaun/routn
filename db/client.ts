@@ -81,9 +81,9 @@ async function runMigrations(
   await setSchemaVersion(db, toVersion);
 }
 
-export async function resetDatabase(): Promise<void> {
+export async function clearAllData(options: { reseedExercises?: boolean } = {}): Promise<void> {
   const db = await getDatabase();
-  
+
   await db.execAsync(`
     DELETE FROM personal_records;
     DELETE FROM sets;
@@ -91,7 +91,16 @@ export async function resetDatabase(): Promise<void> {
     DELETE FROM workouts;
     DELETE FROM routine_exercises;
     DELETE FROM routines;
+    DELETE FROM exercises;
   `);
+
+  if (options.reseedExercises) {
+    await seedExercises(db);
+  }
+}
+
+export async function resetDatabase(): Promise<void> {
+  await clearAllData({ reseedExercises: true });
 }
 
 export async function closeDatabase(): Promise<void> {

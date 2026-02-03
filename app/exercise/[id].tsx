@@ -1,15 +1,25 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  ActivityIndicator,
+  useWindowDimensions,
+} from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import { VictoryChart, VictoryLine, VictoryScatter, VictoryAxis } from 'victory-native';
 import { Card, Badge, Button } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { useSettingsStore } from '@/store';
 import * as db from '@/db';
 import type { Exercise, ExerciseStats, ExerciseHistory, ProgressDataPoint } from '@/types';
 import { MUSCLE_GROUP_LABELS } from '@/constants/muscles';
+import { convertWeight, formatVolume } from '@/utils';
 
 type ChartType = 'weight' | 'volume' | 'e1rm';
 
@@ -17,6 +27,8 @@ export default function ExerciseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const units = useSettingsStore((state) => state.units);
+  const { width } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
 
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [stats, setStats] = useState<ExerciseStats | null>(null);
@@ -65,10 +77,8 @@ export default function ExerciseDetailScreen() {
 
   const formatWeight = (weight: number | null) => {
     if (weight === null) return '—';
-    if (units === 'lbs') {
-      return `${Math.round(weight * 2.205)} lbs`;
-    }
-    return `${weight} kg`;
+    const value = units === 'lbs' ? Math.round(convertWeight(weight, 'kg', 'lbs')) : weight;
+    return `${value} ${units}`;
   };
 
   const formatDate = (timestamp: number) => {
@@ -87,6 +97,16 @@ export default function ExerciseDetailScreen() {
     if (!timestamp) return 'Never';
     return formatDate(timestamp);
   };
+
+  const chartWidth = width - spacing.md * 2;
+  const chartData = progressData.slice(-30).map((point) => {
+    const value =
+      units === 'lbs' ? Math.round(convertWeight(point.value, 'kg', 'lbs') * 10) / 10 : point.value;
+    return {
+      x: new Date(point.date),
+      y: Math.round(value * 10) / 10,
+    };
+  });
 
   if (loading) {
     return (
@@ -139,7 +159,7 @@ export default function ExerciseDetailScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {/* Stats Overview */}
         {stats && stats.workoutCount > 0 && (
-          <Animated.View entering={FadeIn.delay(100)}>
+          <Animated.View entering={reduceMotion ? undefined : FadeIn.delay(100)}>
             <Text style={styles.sectionTitle}>Personal Records</Text>
             <View style={styles.statsGrid}>
               <Card style={styles.statCard}>
@@ -155,11 +175,9 @@ export default function ExerciseDetailScreen() {
                 <Text style={styles.statValue}>{formatWeight(stats.estimated1RM)}</Text>
               </Card>
               <Card style={styles.statCard}>
-                <Text style={styles.statLabel}>Total Volume</Text>
+                <Text style={styles.statLabel}>Max Volume</Text>
                 <Text style={styles.statValue}>
-                  {stats.totalVolume > 1000
-                    ? `${(stats.totalVolume / 1000).toFixed(1)}k`
-                    : stats.totalVolume}
+                  {stats.maxVolume ? formatVolume(stats.maxVolume, units) : '—'}
                 </Text>
               </Card>
             </View>
@@ -181,9 +199,9 @@ export default function ExerciseDetailScreen() {
           </Animated.View>
         )}
 
-        {/* Progress Chart Placeholder */}
+        {/* Progress Chart */}
         {progressData.length > 1 && (
-          <Animated.View entering={FadeInDown.delay(200)}>
+          <Animated.View entering={reduceMotion ? undefined : FadeInDown.delay(200)}>
             <Text style={styles.sectionTitle}>Progress</Text>
             <View style={styles.chartTabs}>
               {(['weight', 'volume', 'e1rm'] as ChartType[]).map((type) => (
@@ -192,28 +210,67 @@ export default function ExerciseDetailScreen() {
                   style={[styles.chartTab, selectedChart === type && styles.chartTabActive]}
                   onPress={() => setSelectedChart(type)}
                 >
-                  <Text style={[styles.chartTabText, selectedChart === type && styles.chartTabTextActive]}>
+                  <Text
+                    style={[
+                      styles.chartTabText,
+                      selectedChart === type && styles.chartTabTextActive,
+                    ]}
+                  >
                     {type === 'weight' ? 'Weight' : type === 'volume' ? 'Volume' : 'Est 1RM'}
                   </Text>
                 </Pressable>
               ))}
             </View>
             <Card style={styles.chartContainer}>
-              <View style={styles.chartPlaceholder}>
-                <Ionicons name="trending-up" size={32} color={colors.text.muted} />
-                <Text style={styles.chartPlaceholderText}>
-                  {progressData.length} data points
-                </Text>
-                <Text style={styles.chartPlaceholderSubtext}>
-                  Chart visualization coming soon
-                </Text>
-              </View>
+              <VictoryChart
+                width={chartWidth}
+                height={180}
+                padding={{ top: 20, bottom: 40, left: 50, right: 20 }}
+                domainPadding={{ y: 10 }}
+                scale={{ x: 'time' }}
+              >
+                <VictoryAxis
+                  tickCount={4}
+                  tickFormat={(t) =>
+                    t instanceof Date
+                      ? `${t.getMonth() + 1}/${t.getDate()}`
+                      : ''
+                  }
+                  style={{
+                    axis: { stroke: colors.border.subtle },
+                    grid: { stroke: 'transparent' },
+                    ticks: { stroke: colors.border.subtle },
+                    tickLabels: { fill: colors.text.muted, fontSize: 10 },
+                  }}
+                />
+                <VictoryAxis
+                  dependentAxis
+                  tickCount={4}
+                  style={{
+                    axis: { stroke: colors.border.subtle },
+                    grid: { stroke: colors.border.subtle, opacity: 0.4 },
+                    tickLabels: { fill: colors.text.muted, fontSize: 10 },
+                  }}
+                />
+                <VictoryLine
+                  data={chartData}
+                  style={{
+                    data: { stroke: colors.accent.blue, strokeWidth: 2 },
+                  }}
+                  interpolation="monotoneX"
+                />
+                <VictoryScatter
+                  data={chartData}
+                  size={3}
+                  style={{ data: { fill: colors.accent.blue } }}
+                />
+              </VictoryChart>
             </Card>
           </Animated.View>
         )}
 
         {/* History */}
-        <Animated.View entering={FadeInDown.delay(300)}>
+        <Animated.View entering={reduceMotion ? undefined : FadeInDown.delay(300)}>
           <Text style={styles.sectionTitle}>History</Text>
           {history.length === 0 ? (
             <Card style={styles.emptyHistory}>
@@ -227,7 +284,7 @@ export default function ExerciseDetailScreen() {
             history.map((entry, index) => (
               <Animated.View
                 key={entry.workoutId}
-                entering={FadeInDown.delay(350 + index * 50)}
+                entering={reduceMotion ? undefined : FadeInDown.delay(350 + index * 50)}
               >
                 <Card style={styles.historyCard}>
                   <View style={styles.historyHeader}>
@@ -257,7 +314,7 @@ export default function ExerciseDetailScreen() {
         </Animated.View>
 
         {/* Exercise Info */}
-        <Animated.View entering={FadeInDown.delay(400)}>
+        <Animated.View entering={reduceMotion ? undefined : FadeInDown.delay(400)}>
           <Text style={styles.sectionTitle}>Details</Text>
           <Card>
             <View style={styles.detailRow}>
@@ -432,20 +489,6 @@ const styles = StyleSheet.create({
   },
   chartContainer: {
     padding: spacing.lg,
-  },
-  chartPlaceholder: {
-    alignItems: 'center',
-    paddingVertical: spacing.xl,
-  },
-  chartPlaceholderText: {
-    fontSize: fontSize.base,
-    color: colors.text.secondary,
-    marginTop: spacing.sm,
-  },
-  chartPlaceholderSubtext: {
-    fontSize: fontSize.sm,
-    color: colors.text.muted,
-    marginTop: 4,
   },
   emptyHistory: {
     alignItems: 'center',

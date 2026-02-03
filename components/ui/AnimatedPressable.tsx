@@ -4,6 +4,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { animation } from '@/constants/theme';
@@ -30,16 +31,19 @@ export function AnimatedPressableComponent({
   scaleValue = 0.97,
 }: AnimatedPressableProps) {
   const scale = useSharedValue(1);
+  const reduceMotion = useReducedMotion();
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
   const handlePressIn = () => {
+    if (reduceMotion) return;
     scale.value = withTiming(scaleValue, { duration: animation.fast });
   };
 
   const handlePressOut = () => {
+    if (reduceMotion) return;
     scale.value = withTiming(1, { duration: animation.fast });
   };
 

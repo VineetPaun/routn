@@ -23,6 +23,28 @@ export function convertWeight(weight: number, from: UnitSystem, to: UnitSystem):
 }
 
 /**
+ * Format weight for input fields (no unit, user-facing units)
+ */
+export function formatWeightInput(
+  weight: number | null | undefined,
+  units: UnitSystem = 'kg'
+): string {
+  if (weight === null || weight === undefined) return '';
+  const value = convertWeight(weight, 'kg', units);
+  const rounded = units === 'lbs' ? Math.round(value) : Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? rounded.toString() : rounded.toFixed(1);
+}
+
+/**
+ * Parse input string to a weight in kg
+ */
+export function parseWeightInput(value: string, units: UnitSystem = 'kg'): number | null {
+  const parsed = parseFloat(value);
+  if (Number.isNaN(parsed)) return null;
+  return units === 'lbs' ? convertWeight(parsed, 'lbs', 'kg') : parsed;
+}
+
+/**
  * Format duration in seconds to a readable string
  */
 export function formatDuration(seconds: number | null | undefined): string {

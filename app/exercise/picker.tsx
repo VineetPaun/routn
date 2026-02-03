@@ -8,7 +8,8 @@ import {
   Pressable,
   ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -20,6 +21,7 @@ import type { Exercise, MuscleGroup } from '@/types';
 
 export default function ExercisePickerScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ routineId?: string; mode?: string }>();
   const { addExercise } = useWorkoutStore();
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [filteredExercises, setFilteredExercises] = useState<Exercise[]>([]);
@@ -29,20 +31,22 @@ export default function ExercisePickerScreen() {
   );
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    loadExercises();
-  }, []);
-
-  useEffect(() => {
-    filterExercises();
-  }, [exercises, searchQuery, selectedMuscle]);
-
-  const loadExercises = async () => {
+  const loadExercises = useCallback(async () => {
     setIsLoading(true);
     const allExercises = await db.getAllExercises();
     setExercises(allExercises);
     setIsLoading(false);
-  };
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadExercises();
+    }, [loadExercises])
+  );
+
+  useEffect(() => {
+    filterExercises();
+  }, [exercises, searchQuery, selectedMuscle]);
 
   const filterExercises = useCallback(() => {
     let filtered = [...exercises];
@@ -72,7 +76,11 @@ export default function ExercisePickerScreen() {
 
   const handleSelectExercise = async (exercise: Exercise) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await addExercise(exercise.id, exercise.name, exercise.muscleGroup);
+    if (params.mode === 'routine' && params.routineId) {
+      await db.addExerciseToRoutine(params.routineId, exercise.id);
+    } else {
+      await addExercise(exercise.id, exercise.name, exercise.muscleGroup);
+    }
     router.back();
   };
 

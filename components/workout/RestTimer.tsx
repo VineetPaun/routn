@@ -8,6 +8,7 @@ import Animated, {
   withSequence,
   cancelAnimation,
   Easing,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +22,7 @@ export function RestTimer() {
   const [timeLeft, setTimeLeft] = useState(0);
   const pulseScale = useSharedValue(1);
   const progress = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!isRunning || !endTime) {
@@ -33,9 +35,10 @@ export function RestTimer() {
       const remaining = Math.max(0, endTime - Date.now());
       const seconds = Math.ceil(remaining / 1000);
       setTimeLeft(seconds);
-      progress.value = withTiming(1 - remaining / (duration * 1000), {
-        duration: 100,
-      });
+      const nextProgress = 1 - remaining / (duration * 1000);
+      progress.value = reduceMotion
+        ? nextProgress
+        : withTiming(nextProgress, { duration: 100 });
 
       if (remaining <= 0) {
         if (vibrateOnTimerEnd) {
@@ -52,13 +55,14 @@ export function RestTimer() {
   }, [isRunning, endTime, duration, vibrateOnTimerEnd, stopRestTimer]);
 
   useEffect(() => {
+    if (reduceMotion) return;
     if (isRunning && timeLeft <= 5 && timeLeft > 0) {
       pulseScale.value = withSequence(
         withTiming(1.05, { duration: 100 }),
         withTiming(1, { duration: 100 })
       );
     }
-  }, [timeLeft, isRunning]);
+  }, [timeLeft, isRunning, reduceMotion]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pulseScale.value }],

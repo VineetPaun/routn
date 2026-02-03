@@ -35,8 +35,8 @@ export default function WorkoutScreen() {
     router.push(`/workout/${workoutId}` as any);
   };
 
-  const handleStartFromRoutine = async (routineId: string) => {
-    const workoutId = await startWorkout(routineId);
+  const handleStartFromRoutine = async (routineId: string, routineName?: string) => {
+    const workoutId = await startWorkout(routineId, routineName);
     router.push(`/workout/${workoutId}` as any);
   };
 
@@ -106,7 +106,7 @@ export default function WorkoutScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Workout</Text>
+        <Text style={styles.title}>{"Today's Workout"}</Text>
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
@@ -136,7 +136,7 @@ export default function WorkoutScreen() {
                 <Pressable
                   key={routine.id}
                   style={styles.routineCard}
-                  onPress={() => handleStartFromRoutine(routine.id)}
+                  onPress={() => handleStartFromRoutine(routine.id, routine.name)}
                 >
                   <Text style={styles.routineName} numberOfLines={1}>
                     {routine.name}

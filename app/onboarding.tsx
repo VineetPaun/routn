@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeInUp, useReducedMotion } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui';
 import { colors, fontSize, spacing } from '@/constants/theme';
@@ -29,6 +29,7 @@ const FEATURES = [
 export default function OnboardingScreen() {
   const router = useRouter();
   const completeOnboarding = useSettingsStore((state) => state.completeOnboarding);
+  const reduceMotion = useReducedMotion();
 
   const handleGetStarted = () => {
     completeOnboarding();
@@ -38,7 +39,7 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.content}>
-        <Animated.View entering={FadeInUp.delay(100).springify()}>
+        <Animated.View entering={reduceMotion ? undefined : FadeInUp.delay(100).springify()}>
           <View style={styles.logoContainer}>
             <View style={styles.logoIcon}>
               <Ionicons name="barbell" size={40} color={colors.text.primary} />
@@ -49,7 +50,7 @@ export default function OnboardingScreen() {
 
         <Animated.View 
           style={styles.heroSection}
-          entering={FadeInUp.delay(200).springify()}
+          entering={reduceMotion ? undefined : FadeInUp.delay(200).springify()}
         >
           <Text style={styles.heroTitle}>Your Private{'\n'}Gym Notebook</Text>
           <Text style={styles.heroSubtitle}>
@@ -62,7 +63,7 @@ export default function OnboardingScreen() {
             <Animated.View
               key={feature.title}
               style={styles.featureRow}
-              entering={FadeInDown.delay(300 + index * 100).springify()}
+              entering={reduceMotion ? undefined : FadeInDown.delay(300 + index * 100).springify()}
             >
               <View style={styles.featureIcon}>
                 <Ionicons name={feature.icon} size={24} color={colors.accent.green} />
@@ -78,7 +79,7 @@ export default function OnboardingScreen() {
 
       <Animated.View 
         style={styles.footer}
-        entering={FadeInDown.delay(700).springify()}
+        entering={reduceMotion ? undefined : FadeInDown.delay(700).springify()}
       >
         <Button
           title="Get Started"

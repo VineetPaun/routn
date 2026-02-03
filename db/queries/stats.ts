@@ -32,6 +32,22 @@ export async function getPRsForExercise(exerciseId: string): Promise<PersonalRec
   return rows.map(mapPR);
 }
 
+export async function getPersonalRecordCount(): Promise<number> {
+  const db = await getDatabase();
+  const result = await db.getFirstAsync<{ count: number }>(
+    'SELECT COUNT(*) as count FROM personal_records'
+  );
+  return result?.count ?? 0;
+}
+
+export async function getAllPersonalRecords(): Promise<PersonalRecord[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<PersonalRecordDB>(
+    'SELECT * FROM personal_records ORDER BY achieved_at ASC'
+  );
+  return rows.map(mapPR);
+}
+
 export async function getCurrentPR(
   exerciseId: string,
   prType: PRType

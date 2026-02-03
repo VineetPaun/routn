@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert, Switch, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Paths, File } from 'expo-file-system';
@@ -10,9 +9,9 @@ import { Card, Button, ListItem } from '@/components/ui';
 import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
 import { useSettingsStore } from '@/store';
 import * as db from '@/db';
+import { convertWeight } from '@/utils';
 
 export default function SettingsScreen() {
-  const router = useRouter();
   const {
     units,
     restTimerEnabled,
@@ -31,16 +30,20 @@ export default function SettingsScreen() {
   const handleExportJSON = async () => {
     setIsExporting(true);
     try {
-      const workouts = await db.getRecentWorkouts(1000);
-      const exercises = await db.getAllExercises();
-      const routines = await db.getAllRoutines();
+      const [workouts, exercises, routines, personalRecords] = await Promise.all([
+        db.getAllWorkouts(),
+        db.getAllExercises(),
+        db.getAllRoutinesDetailed(),
+        db.getAllPersonalRecords(),
+      ]);
 
       const exportData = {
         version: 1,
         exportedAt: new Date().toISOString(),
         workouts,
-        exercises: exercises.filter((e) => e.isCustom),
+        exercises,
         routines,
+        personalRecords,
       };
 
       const fileName = `routn_backup_${new Date().toISOString().split('T')[0]}.json`;
@@ -64,24 +67,26 @@ export default function SettingsScreen() {
   const handleExportCSV = async () => {
     setIsExporting(true);
     try {
-      const workouts = await db.getRecentWorkouts(1000);
+      const workouts = await db.getAllWorkouts();
       
       // Create CSV header
-      let csv = 'Date,Workout Name,Exercise,Set,Weight (kg),Reps,RPE,Notes\n';
+      const weightUnit = units === 'lbs' ? 'lbs' : 'kg';
+      let csv = `Date,Workout Name,Exercise,Set,Weight (${weightUnit}),Reps,RPE,Notes\n`;
       
       for (const workout of workouts) {
-        const fullWorkout = await db.getWorkoutById(workout.id);
-        if (!fullWorkout) continue;
+        const date = new Date(workout.startedAt).toLocaleDateString();
+        const workoutName = workout.name || 'Workout';
 
-        const date = new Date(fullWorkout.startedAt).toLocaleDateString();
-        const workoutName = fullWorkout.name || 'Workout';
-
-        for (const exercise of fullWorkout.exercises) {
+        for (const exercise of workout.exercises) {
           const exerciseData = await db.getExerciseById(exercise.exerciseId);
           const exerciseName = exerciseData?.name || 'Unknown';
 
           for (const set of exercise.sets) {
-            csv += `${date},${workoutName},${exerciseName},${set.setNumber},${set.weight || ''},${set.reps || ''},${set.rpe || ''},${set.notes || ''}\n`;
+            const weightValue =
+              set.weight !== null
+                ? Math.round(convertWeight(set.weight, 'kg', units) * 10) / 10
+                : '';
+            csv += `${date},${workoutName},${exerciseName},${set.setNumber},${weightValue},${set.reps || ''},${set.rpe || ''},${set.notes || ''}\n`;
           }
         }
       }
@@ -117,16 +122,178 @@ export default function SettingsScreen() {
       const content = await file.text();
       const data = JSON.parse(content);
 
+      if (!data || data.version !== 1) {
+        Alert.alert('Import Failed', 'Unsupported backup format.');
+        return;
+      }
+
+      const workoutCount = Array.isArray(data.workouts) ? data.workouts.length : 0;
+      const routineCount = Array.isArray(data.routines) ? data.routines.length : 0;
+      const exerciseCount = Array.isArray(data.exercises) ? data.exercises.length : 0;
+
       Alert.alert(
-        'Import Data',
-        `Found ${data.workouts?.length || 0} workouts, ${data.routines?.length || 0} routines, and ${data.exercises?.length || 0} custom exercises. This will add to your existing data.`,
+        'Import Backup',
+        `This will replace your current data with ${workoutCount} workouts, ${routineCount} routines, and ${exerciseCount} exercises.`,
         [
           { text: 'Cancel', style: 'cancel' },
           {
-            text: 'Import',
+            text: 'Replace',
+            style: 'destructive',
             onPress: async () => {
-              // Import logic would go here
-              Alert.alert('Success', 'Data imported successfully!');
+              setIsExporting(true);
+              try {
+                await db.withTransaction(async (tx) => {
+                  await tx.execAsync(`
+                    DELETE FROM personal_records;
+                    DELETE FROM sets;
+                    DELETE FROM workout_exercises;
+                    DELETE FROM workouts;
+                    DELETE FROM routine_exercises;
+                    DELETE FROM routines;
+                    DELETE FROM exercises;
+                  `);
+
+                  if (Array.isArray(data.exercises)) {
+                    for (const exercise of data.exercises) {
+                      await tx.runAsync(
+                        `INSERT OR REPLACE INTO exercises
+                          (id, name, muscle_group, secondary_muscles, category, equipment, is_custom, is_favorite, notes, created_at, updated_at)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        [
+                          exercise.id,
+                          exercise.name,
+                          exercise.muscleGroup,
+                          JSON.stringify(exercise.secondaryMuscles || []),
+                          exercise.category,
+                          exercise.equipment,
+                          exercise.isCustom ? 1 : 0,
+                          exercise.isFavorite ? 1 : 0,
+                          exercise.notes ?? null,
+                          exercise.createdAt,
+                          exercise.updatedAt,
+                        ]
+                      );
+                    }
+                  }
+
+                  if (Array.isArray(data.routines)) {
+                    for (const routine of data.routines) {
+                      await tx.runAsync(
+                        `INSERT OR REPLACE INTO routines
+                          (id, name, description, exercise_order, created_at, updated_at)
+                         VALUES (?, ?, ?, ?, ?, ?)`,
+                        [
+                          routine.id,
+                          routine.name,
+                          routine.description ?? null,
+                          JSON.stringify(routine.exerciseOrder || []),
+                          routine.createdAt,
+                          routine.updatedAt,
+                        ]
+                      );
+
+                      if (Array.isArray(routine.exercises)) {
+                        for (const exercise of routine.exercises) {
+                          await tx.runAsync(
+                            `INSERT OR REPLACE INTO routine_exercises
+                              (id, routine_id, exercise_id, position, default_sets, default_reps, default_weight, notes)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                            [
+                              exercise.id,
+                              routine.id,
+                              exercise.exerciseId,
+                              exercise.position,
+                              exercise.defaultSets,
+                              exercise.defaultReps ?? null,
+                              exercise.defaultWeight ?? null,
+                              exercise.notes ?? null,
+                            ]
+                          );
+                        }
+                      }
+                    }
+                  }
+
+                  if (Array.isArray(data.workouts)) {
+                    for (const workout of data.workouts) {
+                      await tx.runAsync(
+                        `INSERT OR REPLACE INTO workouts
+                          (id, routine_id, name, started_at, completed_at, duration_seconds, notes, tags)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                        [
+                          workout.id,
+                          workout.routineId ?? null,
+                          workout.name ?? null,
+                          workout.startedAt,
+                          workout.completedAt ?? null,
+                          workout.durationSeconds ?? null,
+                          workout.notes ?? null,
+                          JSON.stringify(workout.tags ?? []),
+                        ]
+                      );
+
+                      for (const we of workout.exercises || []) {
+                        await tx.runAsync(
+                          `INSERT OR REPLACE INTO workout_exercises
+                            (id, workout_id, exercise_id, position, notes)
+                           VALUES (?, ?, ?, ?, ?)`,
+                          [
+                            we.id,
+                            workout.id,
+                            we.exerciseId,
+                            we.position,
+                            we.notes ?? null,
+                          ]
+                        );
+
+                        for (const set of we.sets || []) {
+                          await tx.runAsync(
+                            `INSERT OR REPLACE INTO sets
+                              (id, workout_exercise_id, set_number, weight, reps, rpe, is_warmup, is_pr, completed_at, notes)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            [
+                              set.id,
+                              we.id,
+                              set.setNumber,
+                              set.weight ?? null,
+                              set.reps ?? null,
+                              set.rpe ?? null,
+                              set.isWarmup ? 1 : 0,
+                              set.isPR ? 1 : 0,
+                              set.completedAt ?? null,
+                              set.notes ?? null,
+                            ]
+                          );
+                        }
+                      }
+                    }
+                  }
+
+                  if (Array.isArray(data.personalRecords)) {
+                    for (const pr of data.personalRecords) {
+                      await tx.runAsync(
+                        `INSERT OR REPLACE INTO personal_records
+                          (id, exercise_id, pr_type, value, set_id, achieved_at)
+                         VALUES (?, ?, ?, ?, ?, ?)`,
+                        [
+                          pr.id,
+                          pr.exerciseId,
+                          pr.prType,
+                          pr.value,
+                          pr.setId,
+                          pr.achievedAt,
+                        ]
+                      );
+                    }
+                  }
+                });
+
+                Alert.alert('Import Complete', 'Your data has been restored.');
+              } catch (error) {
+                Alert.alert('Import Failed', 'Unable to import this backup.');
+              } finally {
+                setIsExporting(false);
+              }
             },
           },
         ]
@@ -145,22 +312,9 @@ export default function SettingsScreen() {
         {
           text: 'Clear All Data',
           style: 'destructive',
-          onPress: () => {
-            Alert.alert(
-              'Are you sure?',
-              'Type "DELETE" to confirm.',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete Everything',
-                  style: 'destructive',
-                  onPress: async () => {
-                    await db.resetDatabase();
-                    Alert.alert('Data Cleared', 'All workout data has been deleted.');
-                  },
-                },
-              ]
-            );
+          onPress: async () => {
+            await db.resetDatabase();
+            Alert.alert('Data Cleared', 'All workout data has been deleted.');
           },
         },
       ]

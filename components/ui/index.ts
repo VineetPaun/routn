@@ -6,3 +6,4 @@ export { SwipeableRow } from './SwipeableRow';
 export { AnimatedPressable } from './AnimatedPressable';
 export { EmptyState } from './EmptyState';
 export { ListItem } from './ListItem';
+export { TagChip } from './TagChip';

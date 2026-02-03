@@ -9,6 +9,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -26,18 +27,20 @@ export default function ExercisesScreen() {
     'all'
   );
 
-  useEffect(() => {
-    loadExercises();
+  const loadExercises = useCallback(async () => {
+    const allExercises = await db.getAllExercises();
+    setExercises(allExercises);
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadExercises();
+    }, [])
+  );
 
   useEffect(() => {
     filterExercises();
   }, [exercises, searchQuery, selectedMuscle]);
-
-  const loadExercises = async () => {
-    const allExercises = await db.getAllExercises();
-    setExercises(allExercises);
-  };
 
   const filterExercises = useCallback(() => {
     let filtered = [...exercises];

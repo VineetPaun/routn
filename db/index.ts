@@ -1,2 +1,2 @@
-export { getDatabase, initializeDatabase, resetDatabase, closeDatabase, withTransaction } from './client';
+export { getDatabase, initializeDatabase, resetDatabase, clearAllData, closeDatabase, withTransaction } from './client';
 export * from './queries';

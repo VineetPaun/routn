@@ -1,11 +1,13 @@
-import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SetRow } from './SetRow';
 import { Card, Button } from '@/components/ui';
-import { colors, fontSize, spacing, borderRadius } from '@/constants/theme';
+import { colors, fontSize, spacing, borderRadius, gymMode } from '@/constants/theme';
 import type { ActiveWorkoutExercise, SetData } from '@/types';
 import { MUSCLE_GROUP_LABELS, type MuscleGroup } from '@/types';
+import { useSettingsStore } from '@/store';
+import { formatWeight, convertWeight } from '@/utils';
 
 interface ExerciseCardProps {
   exercise: ActiveWorkoutExercise;
@@ -17,6 +19,7 @@ interface ExerciseCardProps {
   onRemoveExercise: () => void;
   onShowHistory?: () => void;
   recentPRSetIds?: string[];
+  onUpdateNotes?: (notes: string | null) => void;
 }
 
 export function ExerciseCard({
@@ -29,18 +32,53 @@ export function ExerciseCard({
   onRemoveExercise,
   onShowHistory,
   recentPRSetIds = [],
+  onUpdateNotes,
 }: ExerciseCardProps) {
   const workingSets = exercise.sets.filter((s) => !s.isWarmup);
   const completedSets = workingSets.filter((s) => s.completedAt !== null);
+  const { units, gymModeEnabled } = useSettingsStore((state) => ({
+    units: state.units,
+    gymModeEnabled: state.gymModeEnabled,
+  }));
+  const [notesExpanded, setNotesExpanded] = useState(!!exercise.notes);
+  const [notes, setNotes] = useState(exercise.notes ?? '');
+
+  useEffect(() => {
+    setNotes(exercise.notes ?? '');
+    if (exercise.notes) {
+      setNotesExpanded(true);
+    }
+  }, [exercise.notes]);
+
+  const suggestion = useMemo(() => {
+    const lastCompleted = [...exercise.sets]
+      .reverse()
+      .find((set) => set.completedAt && set.weight && set.reps && !set.isWarmup);
+    if (!lastCompleted?.weight) return null;
+    const increment = units === 'kg' ? 2.5 : 5;
+    const incrementKg = convertWeight(increment, units, 'kg');
+    const suggestedKg = lastCompleted.weight + incrementKg;
+    return {
+      label: formatWeight(suggestedKg, units),
+      increment,
+    };
+  }, [exercise.sets, units]);
 
   return (
     <Card variant="default" padding="none" style={styles.container}>
       <Pressable onPress={onShowHistory} style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
+          <Text style={[styles.exerciseName, gymModeEnabled && styles.exerciseNameGym]}>
+            {exercise.exerciseName}
+          </Text>
           <Text style={styles.muscleGroup}>
             {MUSCLE_GROUP_LABELS[exercise.muscleGroup as MuscleGroup] ?? exercise.muscleGroup}
           </Text>
+          {suggestion && (
+            <Text style={styles.suggestion}>
+              Suggested next: {suggestion.label} (+{suggestion.increment} {units})
+            </Text>
+          )}
         </View>
         <View style={styles.headerRight}>
           <Text style={styles.setCount}>
@@ -83,11 +121,43 @@ export function ExerciseCard({
         <Button
           title="Add Set"
           variant="ghost"
-          size="sm"
+          size={gymModeEnabled ? 'md' : 'sm'}
           onPress={onAddSet}
           icon={<Ionicons name="add" size={18} color={colors.text.primary} />}
         />
+        {onUpdateNotes && (
+          <Pressable
+            style={styles.notesToggle}
+            onPress={() => {
+              if (notesExpanded && notes.trim().length === 0) {
+                onUpdateNotes(null);
+              }
+              setNotesExpanded((prev) => !prev);
+            }}
+          >
+            <Ionicons name="document-text-outline" size={16} color={colors.text.secondary} />
+            <Text style={styles.notesToggleText}>
+              {notesExpanded ? 'Hide Notes' : 'Notes'}
+            </Text>
+          </Pressable>
+        )}
       </View>
+
+      {notesExpanded && onUpdateNotes && (
+        <View style={styles.notesContainer}>
+          <TextInput
+            style={styles.notesInput}
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="Exercise notes..."
+            placeholderTextColor={colors.text.muted}
+            multiline
+            numberOfLines={2}
+            textAlignVertical="top"
+            onBlur={() => onUpdateNotes(notes.trim() ? notes.trim() : null)}
+          />
+        </View>
+      )}
     </Card>
   );
 }
@@ -114,9 +184,17 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
     marginBottom: 2,
   },
+  exerciseNameGym: {
+    fontSize: gymMode.fontSize.lg,
+  },
   muscleGroup: {
     fontSize: fontSize.sm,
     color: colors.text.secondary,
+  },
+  suggestion: {
+    marginTop: 4,
+    fontSize: fontSize.xs,
+    color: colors.text.tertiary,
   },
   headerRight: {
     flexDirection: 'row',
@@ -156,5 +234,34 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border.subtle,
     alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  notesToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  notesToggleText: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+  },
+  notesContainer: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border.subtle,
+    padding: spacing.md,
+    backgroundColor: colors.bg.secondary,
+  },
+  notesInput: {
+    backgroundColor: colors.bg.tertiary,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    color: colors.text.primary,
+    fontSize: fontSize.base,
   },
 });

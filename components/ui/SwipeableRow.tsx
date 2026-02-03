@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedStyle,
@@ -8,12 +8,12 @@ import Animated, {
   runOnJS,
   interpolate,
   Extrapolation,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { colors, animation } from '@/constants/theme';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const SWIPE_THRESHOLD = 80;
+const SWIPE_THRESHOLD = 50;
 
 interface SwipeableRowProps {
   children: React.ReactNode;
@@ -29,15 +29,29 @@ export function SwipeableRow({
   enabled = true,
 }: SwipeableRowProps) {
   const translateX = useSharedValue(0);
-  const rowHeight = useSharedValue<number | null>(null);
+  const reduceMotion = useReducedMotion();
+  const actionCount = (onEdit ? 1 : 0) + (onDelete ? 1 : 0);
+  const actionWidth = actionCount * 84;
 
   const triggerHaptic = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   };
 
+  const closeRow = () => {
+    translateX.value = reduceMotion ? 0 : withTiming(0, { duration: animation.normal });
+  };
+
+  const handleEdit = () => {
+    if (onEdit) {
+      onEdit();
+      closeRow();
+    }
+  };
+
   const handleDelete = () => {
     if (onDelete) {
       onDelete();
+      closeRow();
     }
   };
 
@@ -46,20 +60,23 @@ export function SwipeableRow({
     .activeOffsetX([-10, 10])
     .failOffsetY([-5, 5])
     .onUpdate((event) => {
-      const clampedTranslation = Math.max(
-        -SCREEN_WIDTH * 0.4,
-        Math.min(0, event.translationX)
-      );
+      const clampedTranslation = Math.max(-actionWidth, Math.min(0, event.translationX));
       translateX.value = clampedTranslation;
     })
-    .onEnd((event) => {
-      if (event.translationX < -SWIPE_THRESHOLD && onDelete) {
-        runOnJS(triggerHaptic)();
-        translateX.value = withTiming(-SCREEN_WIDTH, { duration: animation.normal }, () => {
-          runOnJS(handleDelete)();
-        });
-      } else {
+    .onEnd(() => {
+      if (actionCount === 0) {
         translateX.value = withTiming(0, { duration: animation.normal });
+        return;
+      }
+      if (translateX.value < -SWIPE_THRESHOLD) {
+        runOnJS(triggerHaptic)();
+        translateX.value = reduceMotion
+          ? -actionWidth
+          : withTiming(-actionWidth, { duration: animation.normal });
+      } else {
+        translateX.value = reduceMotion
+          ? 0
+          : withTiming(0, { duration: animation.normal });
       }
     });
 
@@ -67,7 +84,7 @@ export function SwipeableRow({
     transform: [{ translateX: translateX.value }],
   }));
 
-  const deleteButtonStyle = useAnimatedStyle(() => {
+  const actionsStyle = useAnimatedStyle(() => {
     const opacity = interpolate(
       translateX.value,
       [-SWIPE_THRESHOLD, 0],
@@ -78,7 +95,7 @@ export function SwipeableRow({
     const scale = interpolate(
       translateX.value,
       [-SWIPE_THRESHOLD, -SWIPE_THRESHOLD / 2, 0],
-      [1, 0.8, 0.5],
+      [1, 0.9, 0.8],
       Extrapolation.CLAMP
     );
 
@@ -94,10 +111,17 @@ export function SwipeableRow({
 
   return (
     <View style={styles.container}>
-      <Animated.View style={[styles.deleteButton, deleteButtonStyle]}>
-        <View style={styles.deleteInner}>
-          <Animated.Text style={styles.deleteText}>Delete</Animated.Text>
-        </View>
+      <Animated.View style={[styles.actions, actionsStyle]}>
+        {onEdit && (
+          <Pressable style={[styles.actionButton, styles.editButton]} onPress={handleEdit}>
+            <Animated.Text style={styles.actionText}>Edit</Animated.Text>
+          </Pressable>
+        )}
+        {onDelete && (
+          <Pressable style={[styles.actionButton, styles.deleteButton]} onPress={handleDelete}>
+            <Animated.Text style={styles.actionText}>Delete</Animated.Text>
+          </Pressable>
+        )}
       </Animated.View>
       <GestureDetector gesture={panGesture}>
         <Animated.View style={[styles.row, rowStyle]}>
@@ -116,22 +140,31 @@ const styles = StyleSheet.create({
   row: {
     backgroundColor: colors.bg.secondary,
   },
-  deleteButton: {
+  actions: {
     position: 'absolute',
     right: 0,
     top: 0,
     bottom: 0,
-    width: SWIPE_THRESHOLD + 20,
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
   },
-  deleteInner: {
-    backgroundColor: colors.accent.red,
+  actionButton: {
     borderRadius: 8,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
-  deleteText: {
+  editButton: {
+    backgroundColor: colors.bg.tertiary,
+    borderWidth: 1,
+    borderColor: colors.border.default,
+  },
+  deleteButton: {
+    backgroundColor: colors.accent.red,
+  },
+  actionText: {
     color: colors.text.primary,
     fontWeight: '600',
     fontSize: 14,

@@ -1,16 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Text, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initializeDatabase } from '@/db';
-import { useSettingsStore, useWorkoutStore } from '@/store';
-import { colors } from '@/constants/theme';
+import { useWorkoutStore, useAchievement } from '@/store';
+import { AchievementToast } from '@/components/animations';
+import { colors, fontSize, spacing } from '@/constants/theme';
 import '../global.css';
 
 export default function RootLayout() {
   const [isDbReady, setIsDbReady] = useState(false);
   const loadActiveWorkout = useWorkoutStore((state) => state.loadActiveWorkout);
+  const achievement = useAchievement();
+
+  // Check if running on web - SQLite doesn't work on web
+  if (Platform.OS === 'web') {
+    return (
+      <View style={styles.webError}>
+        <Text style={styles.webErrorTitle}>ROUTN</Text>
+        <Text style={styles.webErrorText}>
+          This app requires iOS or Android.{'\n'}
+          Please run on a mobile device or emulator.
+        </Text>
+        <Text style={styles.webErrorHint}>
+          Use: npx expo start --android{'\n'}
+          Or: npx expo start --ios
+        </Text>
+      </View>
+    );
+  }
 
   useEffect(() => {
     async function init() {
@@ -93,6 +112,11 @@ export default function RootLayout() {
         />
       </Stack>
       <StatusBar style="light" />
+      <AchievementToast
+        visible={achievement.visible}
+        title={achievement.title}
+        subtitle={achievement.subtitle}
+      />
     </GestureHandlerRootView>
   );
 }
@@ -107,5 +131,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.bg.primary,
+  },
+  webError: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bg.primary,
+    padding: spacing.xl,
+  },
+  webErrorTitle: {
+    fontSize: fontSize['3xl'],
+    fontWeight: '700',
+    color: colors.text.primary,
+    marginBottom: spacing.lg,
+  },
+  webErrorText: {
+    fontSize: fontSize.base,
+    color: colors.text.secondary,
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: spacing.lg,
+  },
+  webErrorHint: {
+    fontSize: fontSize.sm,
+    color: colors.text.muted,
+    textAlign: 'center',
   },
 });

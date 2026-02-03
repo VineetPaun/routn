@@ -2,6 +2,8 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontSize, spacing } from '@/constants/theme';
+import { useSettingsStore } from '@/store';
+import { formatDuration, formatVolume } from '@/utils';
 
 interface WorkoutHeaderProps {
   duration: number; // in seconds
@@ -16,23 +18,7 @@ export function WorkoutHeader({
   setCount,
   volume,
 }: WorkoutHeaderProps) {
-  const formatDuration = (seconds: number) => {
-    const hours = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-
-    if (hours > 0) {
-      return `${hours}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    }
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  const formatVolume = (vol: number) => {
-    if (vol >= 1000) {
-      return `${(vol / 1000).toFixed(1)}k`;
-    }
-    return vol.toFixed(0);
-  };
+  const units = useSettingsStore((state) => state.units);
 
   return (
     <View style={styles.container}>
@@ -61,8 +47,8 @@ export function WorkoutHeader({
 
       <View style={styles.stat}>
         <Ionicons name="trending-up-outline" size={18} color={colors.text.secondary} />
-        <Text style={styles.statValue}>{formatVolume(volume)}</Text>
-        <Text style={styles.statLabel}>kg</Text>
+        <Text style={styles.statValue}>{formatVolume(volume, units)}</Text>
+        <Text style={styles.statLabel}>{units}</Text>
       </View>
     </View>
   );

@@ -8,13 +8,14 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  TextInput,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { Button, EmptyState } from '@/components/ui';
+import { Button, EmptyState, TagChip } from '@/components/ui';
 import { ExerciseCard, RestTimer, WorkoutHeader } from '@/components/workout';
 import { colors, fontSize, spacing } from '@/constants/theme';
 import {
@@ -24,7 +25,8 @@ import {
   useSettingsStore,
   useRecentPRs,
 } from '@/store';
-import type { SetData, PRType } from '@/types';
+import type { SetData, WorkoutTag } from '@/types';
+import { WORKOUT_TAGS } from '@/types';
 
 export default function ActiveWorkoutScreen() {
   const router = useRouter();
@@ -39,14 +41,19 @@ export default function ActiveWorkoutScreen() {
     updateSet,
     deleteSet,
     completeSet,
+    updateExerciseNotes,
+    updateWorkoutNotes,
+    updateWorkoutTags,
     completeWorkout,
     discardWorkout,
     clearRecentPRs,
   } = useWorkoutStore();
-  const { startRestTimer, showPRCelebration } = useUIStore();
+  const { startRestTimer, showAchievement } = useUIStore();
   const { restTimerEnabled, restTimerDuration, autoStartRestTimer, gymModeEnabled } =
     useSettingsStore();
   const [duration, setDuration] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [tags, setTags] = useState<WorkoutTag[]>([]);
 
   useEffect(() => {
     if (id && (!activeWorkout || activeWorkout.id !== id)) {
@@ -76,6 +83,13 @@ export default function ActiveWorkoutScreen() {
 
     return () => clearInterval(interval);
   }, [activeWorkout?.startedAt]);
+
+  useEffect(() => {
+    if (activeWorkout) {
+      setNotes(activeWorkout.notes ?? '');
+      setTags(activeWorkout.tags as WorkoutTag[]);
+    }
+  }, [activeWorkout?.id]);
 
   const calculateTotalVolume = useCallback(() => {
     if (!activeWorkout) return 0;
@@ -127,11 +141,13 @@ export default function ActiveWorkoutScreen() {
     exerciseId: string,
     exerciseName: string
   ) => {
-    const prTypes = await completeSet(setId, weight, reps, exerciseId);
+    const { prTypes, isFirstPR } = await completeSet(setId, weight, reps, exerciseId);
     
     if (prTypes.length > 0) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showPRCelebration(exerciseId, exerciseName, prTypes);
+      if (isFirstPR) {
+        showAchievement('First PR', exerciseName);
+      }
     } else {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
@@ -154,6 +170,14 @@ export default function ActiveWorkoutScreen() {
         },
       ]
     );
+  };
+
+  const toggleTag = (tag: WorkoutTag) => {
+    const nextTags = tags.includes(tag)
+      ? tags.filter((t) => t !== tag)
+      : [...tags, tag];
+    setTags(nextTags);
+    updateWorkoutTags(nextTags);
   };
 
   const handleFinishWorkout = () => {
@@ -230,11 +254,7 @@ export default function ActiveWorkoutScreen() {
   }
 
   // Get recent PR set IDs for highlighting
-  const recentPRSetIds = recentPRs.flatMap((pr) =>
-    activeWorkout.exercises
-      .filter((ex) => ex.exerciseId === pr.exerciseId)
-      .flatMap((ex) => ex.sets.filter((s) => s.isPR).map((s) => s.id))
-  );
+  const recentPRSetIds = Array.from(new Set(recentPRs.map((pr) => pr.setId)));
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -252,7 +272,7 @@ export default function ActiveWorkoutScreen() {
           <Button
             title="Finish"
             variant="primary"
-            size="sm"
+            size={gymModeEnabled ? 'md' : 'sm'}
             onPress={handleFinishWorkout}
           />
         </View>
@@ -271,6 +291,20 @@ export default function ActiveWorkoutScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={styles.tagsSection}>
+            <Text style={styles.sectionLabel}>Quick Tags</Text>
+            <View style={styles.tagsRow}>
+              {WORKOUT_TAGS.map((tag) => (
+                <TagChip
+                  key={tag}
+                  label={tag}
+                  active={tags.includes(tag)}
+                  onPress={() => toggleTag(tag)}
+                />
+              ))}
+            </View>
+          </View>
+
           {activeWorkout.exercises.length === 0 ? (
             <EmptyState
               title="No exercises yet"
@@ -310,6 +344,7 @@ export default function ActiveWorkoutScreen() {
                   router.push(`/exercise/${exercise.exerciseId}` as any)
                 }
                 recentPRSetIds={recentPRSetIds}
+                onUpdateNotes={(value) => updateExerciseNotes(exercise.id, value)}
               />
             ))
           )}
@@ -319,11 +354,27 @@ export default function ActiveWorkoutScreen() {
               title="Add Exercise"
               variant="secondary"
               onPress={handleAddExercise}
+              size={gymModeEnabled ? 'lg' : 'md'}
               fullWidth
               icon={<Ionicons name="add" size={20} color={colors.text.primary} />}
               style={styles.addButton}
             />
           )}
+
+          <View style={styles.notesSection}>
+            <Text style={styles.sectionLabel}>Workout Notes</Text>
+            <TextInput
+              style={styles.notesInput}
+              value={notes}
+              onChangeText={setNotes}
+              placeholder="Add notes for this workout..."
+              placeholderTextColor={colors.text.muted}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+              onBlur={() => updateWorkoutNotes(notes.trim() ? notes.trim() : null)}
+            />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -363,8 +414,38 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     paddingBottom: spacing.xl,
   },
+  tagsSection: {
+    marginBottom: spacing.md,
+  },
+  sectionLabel: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.text.secondary,
+    marginBottom: spacing.sm,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  tagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
   addButton: {
     marginTop: spacing.md,
+  },
+  notesSection: {
+    marginTop: spacing.lg,
+  },
+  notesInput: {
+    backgroundColor: colors.bg.secondary,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    minHeight: 80,
+    fontSize: fontSize.base,
+    color: colors.text.primary,
   },
   loadingContainer: {
     flex: 1,

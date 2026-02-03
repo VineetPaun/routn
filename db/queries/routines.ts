@@ -56,6 +56,21 @@ export async function getAllRoutines(): Promise<RoutineSummary[]> {
   }));
 }
 
+export async function getAllRoutinesDetailed(): Promise<Routine[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ id: string }>(
+    'SELECT id FROM routines ORDER BY updated_at DESC'
+  );
+
+  const routines: Routine[] = [];
+  for (const row of rows) {
+    const routine = await getRoutineById(row.id);
+    if (routine) routines.push(routine);
+  }
+
+  return routines;
+}
+
 export async function getRoutineById(id: string): Promise<Routine | null> {
   const db = await getDatabase();
 

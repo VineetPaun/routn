@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Button, EmptyState } from '@/components/ui';
@@ -15,16 +16,19 @@ export default function RoutinesScreen() {
   const [routines, setRoutines] = useState<RoutineSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    loadRoutines();
-  }, []);
-
-  const loadRoutines = async () => {
+  const loadRoutines = useCallback(async () => {
     setIsLoading(true);
     const allRoutines = await db.getAllRoutines();
     setRoutines(allRoutines);
     setIsLoading(false);
-  };
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadRoutines();
+    }, [loadRoutines])
+  );
+
 
   const handleStartFromRoutine = async (routine: RoutineSummary) => {
     const workoutId = await startWorkout(routine.id, routine.name);

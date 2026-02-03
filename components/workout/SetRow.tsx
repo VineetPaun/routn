@@ -1,16 +1,20 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { View, Text, TextInput, StyleSheet, Pressable } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
   withSequence,
+  Easing,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { SwipeableRow } from '@/components/ui';
+import { SetEditModal } from './SetEditModal';
 import { colors, fontSize, spacing, borderRadius, animation } from '@/constants/theme';
 import type { SetData } from '@/types';
-import { useIsGymModeActive } from '@/store';
+import { useSettingsStore } from '@/store';
+import { formatWeightInput, parseWeightInput } from '@/utils';
 
 interface SetRowProps {
   set: SetData;
@@ -32,9 +36,14 @@ export function SetRow({
   onComplete,
   showPRBadge = false,
 }: SetRowProps) {
-  const isGymMode = useIsGymModeActive();
-  const [weight, setWeight] = useState(set.weight?.toString() ?? '');
+  const reduceMotion = useReducedMotion();
+  const { units, gymModeEnabled } = useSettingsStore((state) => ({
+    units: state.units,
+    gymModeEnabled: state.gymModeEnabled,
+  }));
+  const [weight, setWeight] = useState(formatWeightInput(set.weight, units));
   const [reps, setReps] = useState(set.reps?.toString() ?? '');
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const scale = useSharedValue(1);
   const prScale = useSharedValue(showPRBadge ? 1 : 0);
   const weightRef = useRef<TextInput>(null);
@@ -42,14 +51,26 @@ export function SetRow({
 
   const isCompleted = set.completedAt !== null;
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (showPRBadge) {
-      prScale.value = withSequence(
-        withTiming(1.2, { duration: animation.fast }),
-        withTiming(1, { duration: animation.normal })
-      );
+      if (reduceMotion) {
+        prScale.value = 1;
+      } else {
+        prScale.value = withSequence(
+          withTiming(1.1, { duration: animation.fast, easing: Easing.out(Easing.ease) }),
+          withTiming(1, { duration: animation.normal, easing: Easing.out(Easing.ease) })
+        );
+      }
     }
-  }, [showPRBadge]);
+  }, [showPRBadge, reduceMotion]);
+
+  useEffect(() => {
+    setWeight(formatWeightInput(set.weight, units));
+  }, [set.weight, units]);
+
+  useEffect(() => {
+    setReps(set.reps?.toString() ?? '');
+  }, [set.reps]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -61,28 +82,40 @@ export function SetRow({
   }));
 
   const handleComplete = () => {
-    const w = parseFloat(weight) || 0;
+    const w = parseWeightInput(weight, units) ?? 0;
     const r = parseInt(reps, 10) || 0;
     
     if (w > 0 && r > 0) {
-      scale.value = withSequence(
-        withTiming(0.95, { duration: animation.fast }),
-        withTiming(1, { duration: animation.fast })
-      );
+      if (reduceMotion) {
+        scale.value = 1;
+      } else {
+        scale.value = withSequence(
+          withTiming(0.97, { duration: animation.fast }),
+          withTiming(1, { duration: animation.fast })
+        );
+      }
       onComplete(w, r);
     }
   };
 
   const handleWeightChange = (text: string) => {
     setWeight(text);
-    const parsed = parseFloat(text);
-    if (!isNaN(parsed)) {
+    if (text.trim().length === 0) {
+      onUpdate({ weight: null });
+      return;
+    }
+    const parsed = parseWeightInput(text, units);
+    if (parsed !== null) {
       onUpdate({ weight: parsed });
     }
   };
 
   const handleRepsChange = (text: string) => {
     setReps(text);
+    if (text.trim().length === 0) {
+      onUpdate({ reps: null });
+      return;
+    }
     const parsed = parseInt(text, 10);
     if (!isNaN(parsed)) {
       onUpdate({ reps: parsed });
@@ -94,13 +127,13 @@ export function SetRow({
   };
 
   return (
-    <SwipeableRow onDelete={onDelete}>
+    <SwipeableRow onDelete={onDelete} onEdit={() => setIsEditOpen(true)}>
       <Animated.View
         style={[
           styles.container,
           isCompleted && styles.completed,
           set.isWarmup && styles.warmup,
-          isGymMode && styles.gymMode,
+          gymModeEnabled && styles.gymMode,
           animatedStyle,
         ]}
       >
@@ -110,7 +143,7 @@ export function SetRow({
               style={[
                 styles.setNumberText,
                 set.isWarmup && styles.warmupText,
-                isGymMode && styles.gymModeText,
+                gymModeEnabled && styles.gymModeText,
               ]}
             >
               {set.isWarmup ? 'W' : setNumber}
@@ -119,7 +152,7 @@ export function SetRow({
           
           {previousSet && !isCompleted && (
             <Text style={styles.previousText}>
-              {previousSet.weight}×{previousSet.reps}
+              {formatWeightInput(previousSet.weight, units)}×{previousSet.reps}
             </Text>
           )}
         </View>
@@ -131,7 +164,7 @@ export function SetRow({
               style={[
                 styles.input,
                 isCompleted && styles.inputCompleted,
-                isGymMode && styles.gymModeInput,
+                gymModeEnabled && styles.gymModeInput,
               ]}
               value={weight}
               onChangeText={handleWeightChange}
@@ -142,7 +175,7 @@ export function SetRow({
               onSubmitEditing={() => repsRef.current?.focus()}
               editable={!isCompleted}
             />
-            <Text style={[styles.unit, isGymMode && styles.gymModeUnit]}>kg</Text>
+            <Text style={[styles.unit, gymModeEnabled && styles.gymModeUnit]}>{units}</Text>
           </View>
 
           <Text style={styles.separator}>×</Text>
@@ -153,7 +186,7 @@ export function SetRow({
               style={[
                 styles.input,
                 isCompleted && styles.inputCompleted,
-                isGymMode && styles.gymModeInput,
+                gymModeEnabled && styles.gymModeInput,
               ]}
               value={reps}
               onChangeText={handleRepsChange}
@@ -164,11 +197,19 @@ export function SetRow({
               onSubmitEditing={handleComplete}
               editable={!isCompleted}
             />
-            <Text style={[styles.unit, isGymMode && styles.gymModeUnit]}>reps</Text>
+            <Text style={[styles.unit, gymModeEnabled && styles.gymModeUnit]}>reps</Text>
           </View>
         </View>
 
         <View style={styles.actions}>
+          <View style={styles.meta}>
+            {set.rpe !== null && (
+              <Text style={styles.rpeText}>@{set.rpe}</Text>
+            )}
+            {set.notes && (
+              <Ionicons name="document-text-outline" size={14} color={colors.text.muted} />
+            )}
+          </View>
           {(showPRBadge || set.isPR) && (
             <Animated.View style={[styles.prBadge, prBadgeStyle]}>
               <Text style={styles.prText}>PR</Text>
@@ -180,17 +221,24 @@ export function SetRow({
             style={[
               styles.checkButton,
               isCompleted && styles.checkButtonCompleted,
-              isGymMode && styles.gymModeCheckButton,
+              gymModeEnabled && styles.gymModeCheckButton,
             ]}
           >
             <Ionicons
               name={isCompleted ? 'checkmark' : 'checkmark'}
-              size={isGymMode ? 24 : 20}
+              size={gymModeEnabled ? 24 : 20}
               color={isCompleted ? colors.accent.green : colors.text.muted}
             />
           </Pressable>
         </View>
       </Animated.View>
+      <SetEditModal
+        visible={isEditOpen}
+        initialRpe={set.rpe}
+        initialNotes={set.notes}
+        onSave={(rpe, notes) => onUpdate({ rpe, notes })}
+        onClose={() => setIsEditOpen(false)}
+      />
     </SwipeableRow>
   );
 }
@@ -292,6 +340,15 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     width: 80,
     justifyContent: 'flex-end',
+  },
+  meta: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  rpeText: {
+    fontSize: fontSize.xs,
+    color: colors.text.secondary,
+    fontWeight: '600',
   },
   prBadge: {
     backgroundColor: `${colors.accent.green}20`,
